@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1220" width="1100" height="1220" style="background-color:#ffffff; font-family:'Segoe UI', Helvetica, Arial, sans-serif;">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#000000" />
+    </marker>
+  </defs>
+
+  <!-- Title Banner (Hitam Putih) -->
+  <g transform="translate(40, 20)">
+    <rect width="1020" height="55" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="24" y="28" font-size="15" font-weight="bold" fill="#000000">ACTIVITY DIAGRAM 3: ALUR MANAJEMEN MENU, MEJA & OPERASIONAL (ADMINISTRATOR)</text>
+    <text x="24" y="46" font-size="11" fill="#333333">Autentikasi Hak Akses, Tata Kelola Meja / Barcode QR, & Laporan Penjualan Kopi Nya'pa</text>
+  </g>
+
+  <!-- Swimlanes -->
+  <g id="swimlanes">
+    <rect x="40" y="95" width="330" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="40" y="95" width="330" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="205" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Administrator Kedai</text>
+    <rect x="370" y="95" width="370" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="370" y="95" width="370" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="555" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Sistem (Auth Middleware & Admin Dashboard)</text>
+    <rect x="740" y="95" width="320" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="740" y="95" width="320" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="900" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Database (Supabase / MySQL)</text>
+  </g>
+
+  <!-- Edges (Transitions Hitam Tegas) -->
+  <g id="edges">
+    <path d="M 205 178 L 205 210" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 255 L 205 285" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 305 307 L 455 307" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 330 L 555 360" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 410 L 555 440" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="510" y="416" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="555" y="429" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Tidak]</text>
+    <path d="M 455 462 L 390 462 L 390 307 L 305 307" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 580 385 L 670 385 L 670 540 L 655 540" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="625" y="453.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="670" y="466.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Valid]</text>
+    <path d="M 455 540 L 310 540" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 565 L 205 595" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 180 620 L 60 620 L 60 700 L 90 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="15" y="651" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="60" y="664" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Kelola Menu]</text>
+    <path d="M 320 700 L 455 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 655 700 L 800 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 725 L 900 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 645 L 205 760" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="160" y="693.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="205" y="706.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Kelola Meja/QR]</text>
+    <path d="M 320 785 L 455 785" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 655 785 L 800 785" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 810 L 900 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 230 620 L 350 620 L 350 870 L 320 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="305" y="736" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="350" y="749" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Laporan]</text>
+    <path d="M 320 870 L 800 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 800 870 L 655 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 895 L 555 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 975 L 205 1005" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 305 1027 L 455 1027" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 1050 L 555 1094 L 219 1094" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Nodes -->
+  <g id="nodes">
+    <circle cx="205" cy="164" r="14" fill="#000000" />
+    <rect x="105" y="210" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="225.5" font-size="11" fill="#000000" text-anchor="middle">Akses URL Portal Manajemen</text>
+    <text x="205" y="239.5" font-size="11" fill="#000000" text-anchor="middle">(/admin/login)</text>
+    <rect x="105" y="285" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="300.5" font-size="11" fill="#000000" text-anchor="middle">Masukkan Email & Password</text>
+    <text x="205" y="314.5" font-size="11" fill="#000000" text-anchor="middle">Administrator</text>
+    <rect x="455" y="285" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="300.5" font-size="11" fill="#000000" text-anchor="middle">Verifikasi Hash Kredensial</text>
+    <text x="555" y="314.5" font-size="11" fill="#000000" text-anchor="middle">melalui Auth Middleware</text>
+    <polygon points="555,360 580,385 555,410 530,385" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="389" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Valid?</text>
+    <rect x="455" y="440" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="455.5" font-size="11" fill="#000000" text-anchor="middle">Tampilkan Pesan Peringatan</text>
+    <text x="555" y="469.5" font-size="11" fill="#000000" text-anchor="middle">"Email / Kata Sandi Tidak Cocok"</text>
+    <rect x="455" y="515" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="533" font-size="11" fill="#000000" text-anchor="middle">Inisialisasi Token Sesi Admin</text>
+    <text x="555" y="547" font-size="11" fill="#000000" text-anchor="middle">& Arahkan ke Dashboard Utama</text>
+    <rect x="100" y="515" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="533" font-size="11" fill="#000000" text-anchor="middle">Pilih Fitur Manajemen Operasional</text>
+    <text x="205" y="547" font-size="11" fill="#000000" text-anchor="middle">pada Sidebar Navigasi</text>
+    <polygon points="205,595 230,620 205,645 180,620" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="624" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Modul?</text>
+    <rect x="90" y="675" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="693" font-size="11" fill="#000000" text-anchor="middle">Input / Ubah Data Menu, Harga,</text>
+    <text x="205" y="707" font-size="11" fill="#000000" text-anchor="middle">Upload Foto & Toggle Ketersediaan Stok</text>
+    <rect x="455" y="675" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="693" font-size="11" fill="#000000" text-anchor="middle">Validasi Form Input & Simpan Data</text>
+    <text x="555" y="707" font-size="11" fill="#000000" text-anchor="middle">Katalog ke Tabel menu_items</text>
+    <rect x="800" y="675" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="693" font-size="11" fill="#000000" text-anchor="middle">Eksekusi Query INSERT/UPDATE/DELETE</text>
+    <text x="900" y="707" font-size="11" fill="#000000" text-anchor="middle">pada Tabel menu_items</text>
+    <rect x="90" y="760" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="778" font-size="11" fill="#000000" text-anchor="middle">Atur Denah Meja, Kapasitas Kursi,</text>
+    <text x="205" y="792" font-size="11" fill="#000000" text-anchor="middle">& Buka Modal Pratinjau QR Meja</text>
+    <rect x="455" y="760" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="778" font-size="11" fill="#000000" text-anchor="middle">Render Barcode QR Meja Siap Cetak</text>
+    <text x="555" y="792" font-size="11" fill="#000000" text-anchor="middle">& Fasilitas Unduh File Gambar/PDF</text>
+    <rect x="800" y="760" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="778" font-size="11" fill="#000000" text-anchor="middle">Sinkronisasi Status Meja &</text>
+    <text x="900" y="792" font-size="11" fill="#000000" text-anchor="middle">Kapasitas ke Tabel tables</text>
+    <rect x="90" y="845" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="863" font-size="11" fill="#000000" text-anchor="middle">Filter Rentang Tanggal Transaksi &</text>
+    <text x="205" y="877" font-size="11" fill="#000000" text-anchor="middle">Ekspor Laporan Penjualan Harian/Bulanan</text>
+    <rect x="800" y="845" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="863" font-size="11" fill="#000000" text-anchor="middle">Query Agregasi Total Omzet, Menu</text>
+    <text x="900" y="877" font-size="11" fill="#000000" text-anchor="middle">Terlaris & Rekapitulasi Pembayaran</text>
+    <rect x="455" y="845" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="863" font-size="11" fill="#000000" text-anchor="middle">Visualisasikan Grafik Omzet &</text>
+    <text x="555" y="877" font-size="11" fill="#000000" text-anchor="middle">Tabel Riwayat Transaksi Kasir</text>
+    <polygon points="205,935 225,955 205,975 185,955" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <rect x="105" y="1005" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="1020.5" font-size="11" fill="#000000" text-anchor="middle">Selesai Tugas & Tekan</text>
+    <text x="205" y="1034.5" font-size="11" fill="#000000" text-anchor="middle">Tombol "Logout / Keluar"</text>
+    <rect x="455" y="1005" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="1020.5" font-size="11" fill="#000000" text-anchor="middle">Hapus Cookie Sesi Admin &</text>
+    <text x="555" y="1034.5" font-size="11" fill="#000000" text-anchor="middle">Arahkan Kembali ke Halaman Login</text>
+    <circle cx="205" cy="1094" r="14" fill="#ffffff" stroke="#000000" stroke-width="2" />
+    <circle cx="205" cy="1094" r="8" fill="#000000" />
+  </g>
+</svg>

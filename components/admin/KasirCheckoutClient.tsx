@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { getAllOrders, updateOrderPayment, updateOrderStatus } from '@/lib/queries';
+import { getAllOrders, updateOrderPayment, updateOrderStatus, isMysqlMode } from '@/lib/queries';
 import {
   ArrowLeft,
   Clock,
@@ -194,7 +194,7 @@ function mapDbOrderToKasirTicket(ord: any): TicketData {
     tableName: ord.table || ord.table_name || 'Meja 01',
     floor: ord.floor || 'Lantai 1',
     area: 'Area Utama',
-    customerName: 'Tamu Kedai',
+    customerName: ord.customerName || ord.customer_name || 'Tamu Kedai',
     guestCount: 2,
     timeAgo,
     timestamp,
@@ -237,25 +237,63 @@ export function KasirCheckoutClient() {
     }
     loadDbOrders();
 
-    const channel = supabase
-      .channel('kasir-orders-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async () => {
-        try {
-          await loadDbOrders();
-        } catch (e) {
-          console.warn('Realtime kasir fetch error:', e);
-        }
-      })
-      .subscribe();
+    // 1. Supabase Realtime channel (hanya jika mode Supabase aktif)
+    let channel: any;
+    if (!isMysqlMode()) {
+      try {
+        channel = supabase
+          .channel('kasir-orders-realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async () => {
+            await loadDbOrders();
+          })
+          .subscribe();
+      } catch {}
+    }
+
+    // 2. Local events
+    const handleLocalUpdate = () => {
+      loadDbOrders();
+    };
+    window.addEventListener('senyap_kopi_new_order', handleLocalUpdate);
+    window.addEventListener('senyap_kopi_order_status_changed', handleLocalUpdate);
+
+    // 3. Cross-tab storage & BroadcastChannel
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'senyap_kopi_new_order_event' || e.key === 'senyap_kopi_order_status_sync') {
+        loadDbOrders();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.onmessage = () => {
+        loadDbOrders();
+      };
+    }
 
     const handleReset = () => {
       loadDbOrders();
     };
     window.addEventListener('senyap_kopi_sales_reset', handleReset);
 
+    // Auto-polling ringan setiap 5 detik hanya saat tab aktif
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadDbOrders();
+    }, 5000);
+
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
+      if (channel) {
+        try { supabase.removeChannel(channel); } catch {}
+      }
+      window.removeEventListener('senyap_kopi_new_order', handleLocalUpdate);
+      window.removeEventListener('senyap_kopi_order_status_changed', handleLocalUpdate);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('senyap_kopi_sales_reset', handleReset);
+      if (bc) bc.close();
     };
   }, [supabase]);
 

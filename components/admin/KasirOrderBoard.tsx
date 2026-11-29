@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { updateOrderStatus, getAllOrders } from '@/lib/queries';
 
 type OrderStatus = 'received' | 'preparing' | 'ready' | 'completed';
 
 interface OrderRow {
   id: string;
   order_number: string;
+  customer_name?: string;
   table_name: string;
   floor: string;
   items: { menuItem: { name: string }; quantity: number }[];
@@ -33,18 +35,43 @@ export function KasirOrderBoard({ initialOrders }: { initialOrders: OrderRow[] }
   const [orders, setOrders] = useState<OrderRow[]>(initialOrders);
   const supabase = createClient();
 
+  // Auto-sync polling every 3 seconds to receive cross-device orders in real-time
+  useEffect(() => {
+    const refreshOrders = async () => {
+      try {
+        const all = await getAllOrders(supabase);
+        if (all && all.length > 0) {
+          const mapped: OrderRow[] = all.map((o: any) => ({
+            id: o.id,
+            order_number: o.orderNumber || o.order_number,
+            customer_name: o.customerName || o.customer_name || 'Tamu',
+            table_name: o.table || o.table_name,
+            floor: o.floor,
+            items: o.items,
+            total: o.total,
+            payment_method: o.paymentMethod || o.payment_method,
+            payment_status: o.paymentStatus || o.payment_status,
+            status: o.status,
+            created_at: o.createdAt || o.created_at,
+          }));
+          setOrders(mapped);
+        }
+      } catch {}
+    };
+
+    const timer = setInterval(refreshOrders, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
   const handleAdvance = async (order: OrderRow, next: OrderStatus) => {
     // Optimistic update dulu, biar terasa instan
     setOrders((prev) =>
       prev.map((o) => (o.id === order.id ? { ...o, status: next } : o))
     );
 
-    const { error } = await supabase
-      .from('orders')
-      .update({ status: next })
-      .eq('id', order.id);
-
-    if (error) {
+    try {
+      await updateOrderStatus(supabase, order.id, next, 'Kasir', order.order_number);
+    } catch (error) {
       console.error('Gagal update status:', error);
       // Rollback kalau gagal
       setOrders((prev) =>
@@ -78,9 +105,14 @@ export function KasirOrderBoard({ initialOrders }: { initialOrders: OrderRow[] }
                     className="bg-[#f0e4d3] rounded-xl p-3.5 border border-[#e0d3c0]"
                   >
                     <div className="flex justify-between items-start mb-1.5">
-                      <p className="font-semibold text-xs text-[#3d2b1f]">
-                        {order.order_number}
-                      </p>
+                      <div>
+                        <p className="font-semibold text-xs text-[#3d2b1f]">
+                          {order.order_number}
+                        </p>
+                        <p className="text-[11px] font-bold text-[#8c6222]">
+                          a.n. {order.customer_name || 'Tamu'}
+                        </p>
+                      </div>
                       <span
                         className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
                           mins > 10

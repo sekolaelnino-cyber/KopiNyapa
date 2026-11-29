@@ -1,32 +1,47 @@
 import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { getStaffSession } from '@/lib/auth-session';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  let staffName = 'Barista Arya';
-  let staffRole = 'Head Bar & Kasir';
+  let staffName = '';
+  let staffRole = '';
 
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+  if (process.env.DATABASE_PROVIDER === 'mysql') {
+    const session = await getStaffSession();
+    if (!session) {
+      redirect('/staff/login?redirect=/admin');
+    }
+    staffName = session.name || 'Admin Kopi Nyapa';
+    staffRole = session.role || 'Administrator';
+  } else {
+    try {
+      const supabase = await createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-    if (user) {
+      if (!user) {
+        redirect('/staff/login?redirect=/admin');
+      }
+
       const { data: staff } = await supabase
         .from('staff')
         .select('name, role')
         .eq('id', user.id)
         .maybeSingle();
 
-      if (staff?.name) {
-        staffName = staff.name;
-        staffRole = staff.role || 'Barista & Staff';
+      if (!staff) {
+        redirect('/staff/login?redirect=/admin');
       }
+
+      staffName = staff.name || 'Staff Kopi Nyapa';
+      staffRole = staff.role || 'Staff';
+    } catch {
+      redirect('/staff/login?redirect=/admin');
     }
-  } catch {
-    // Graceful fallback to default Barista Arya in demo/dev mode
   }
 
   return (

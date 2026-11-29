@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
+import QRCode from 'qrcode';
 import { createClient } from '@/lib/supabase/client';
 import { updateTableStatus } from '@/lib/queries';
 import {
@@ -20,6 +21,10 @@ import {
   ChevronRight,
   Check,
   Search,
+  Coffee,
+  Copy,
+  Globe,
+  Sparkles,
 } from 'lucide-react';
 
 interface OrderLine {
@@ -262,8 +267,98 @@ export function TableManagementClient() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showMoveModal, setShowMoveModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showBatchQrModal, setShowBatchQrModal] = useState(false);
+  const [baseUrl, setBaseUrl] = useState<string>('http://192.168.0.132:3000');
+  const [wifiIp, setWifiIp] = useState<string>('192.168.0.132');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [batchQrs, setBatchQrs] = useState<{ [id: string]: string }>({});
+  const [isCopied, setIsCopied] = useState(false);
+
+  useEffect(() => {
+    // Automatically detect laptop's local Wi-Fi IP so phones can scan immediately
+    fetch('/api/network-ip')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ip) setWifiIp(data.ip);
+        if (data?.baseUrl) setBaseUrl(data.baseUrl);
+      })
+      .catch(() => {
+        setBaseUrl('http://192.168.0.132:3000');
+      });
+
+    // Close modals on Escape key
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowQrModal(false);
+        setShowBatchQrModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const selectedTable = tables.find((t) => t.id === selectedTableId) || tables[0];
+
+  // Generate real QR code for single selected table
+  useEffect(() => {
+    if (!baseUrl || !selectedTable) return;
+    const url = `${baseUrl}/?meja=${encodeURIComponent(selectedTable.code)}`;
+    QRCode.toDataURL(url, {
+      width: 400,
+      margin: 2,
+      color: {
+        dark: '#2C1E14',
+        light: '#FFFFFF',
+      },
+      errorCorrectionLevel: 'H',
+    })
+      .then((data) => setQrDataUrl(data))
+      .catch((err) => console.error('Error generating QR:', err));
+  }, [baseUrl, selectedTable]);
+
+  // Generate QR for all tables when batch modal is opened
+  useEffect(() => {
+    if (!showBatchQrModal || !baseUrl) return;
+    const generateAll = async () => {
+      const qrs: { [id: string]: string } = {};
+      for (const t of tables) {
+        const url = `${baseUrl}/?meja=${encodeURIComponent(t.code)}`;
+        try {
+          const data = await QRCode.toDataURL(url, {
+            width: 350,
+            margin: 2,
+            color: { dark: '#2C1E14', light: '#FFFFFF' },
+            errorCorrectionLevel: 'H',
+          });
+          qrs[t.id] = data;
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      setBatchQrs(qrs);
+    };
+    generateAll();
+  }, [showBatchQrModal, baseUrl, tables]);
+
+  const handleDownloadQrPng = (table: TableData, dataUrl: string) => {
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `kopi-nyapa-meja-${table.code}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    triggerToast(`Gambar QR Meja ${table.code} berhasil diunduh!`);
+  };
+
+  const handleCopyLink = (url: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+      triggerToast('Tautan meja berhasil disalin!');
+    }
+  };
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -361,10 +456,19 @@ export function TableManagementClient() {
           {/* Refresh button */}
           <button
             onClick={() => triggerToast('Status seluruh meja telah diperbarui!')}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] hover:bg-[#E3D8C7] text-xs font-semibold text-[#3D2B1F] shadow-sm transition-all"
+            className="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] hover:bg-[#E3D8C7] text-xs font-semibold text-[#3D2B1F] shadow-sm transition-all cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#7A6A5B]" />
             <span>Segarkan Status</span>
+          </button>
+
+          {/* Batch Print All Standees button */}
+          <button
+            onClick={() => setShowBatchQrModal(true)}
+            className="flex items-center gap-2 px-4 py-1.5 rounded-2xl bg-[#3D2B1F] text-[#F7F1E8] hover:bg-[#2C1E14] text-xs font-semibold shadow-sm transition-all cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5 text-[#C79A4B]" />
+            <span>Cetak Standee Semua Meja</span>
           </button>
         </div>
       </div>
@@ -827,28 +931,40 @@ export function TableManagementClient() {
           {/* QR Code Digital Menu Box */}
           <div className="p-3.5 rounded-2xl bg-[#FAF6F0] border border-[#DECDB8] flex items-center justify-between gap-3 shadow-sm">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#EDE4D5] border border-[#DECDB8] flex items-center justify-center text-[#3D2B1F]">
-                <QrCode className="w-6 h-6" />
+              <div className="w-13 h-13 rounded-xl bg-white border border-[#DECDB8] flex items-center justify-center p-1 overflow-hidden shrink-0 shadow-2xs">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`QR ${selectedTable.name}`}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <QrCode className="w-6 h-6 text-[#3D2B1F]" />
+                )}
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#8C7662]">
-                  Akses Menu Digital
+                  Barcode QR Meja
                 </p>
                 <p className="font-mono text-xs font-bold text-[#302116]">
                   ID: {selectedTable.qrId}
                 </p>
-                <p className="text-[10px] text-[#7A6A5B]">
-                  Tamu memesan langsung
+                <p className="text-[10px] text-emerald-800 font-semibold flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                  Scan untuk buka otomatis
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => setShowQrModal(true)}
-              title="Unduh QR Code"
-              className="p-2 rounded-xl bg-[#EDE4D5] hover:bg-[#E2D4C1] text-[#3D2B1F] border border-[#DFCBB5] transition-colors"
-            >
-              <Download className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setShowQrModal(true)}
+                title="Buka & Cetak Standee Meja"
+                className="px-3 py-2 rounded-xl bg-[#3D2B1F] hover:bg-[#2C1E14] text-[#F7F1E8] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#C79A4B]" />
+                <span>Lihat &amp; Cetak</span>
+              </button>
+            </div>
           </div>
 
           {/* Active Order Details (if any) */}
@@ -1003,50 +1119,356 @@ export function TableManagementClient() {
         </div>
       )}
 
-      {/* MODAL: CETAK QR MEJA */}
+      {/* ====================================================
+          MODAL: CETAK STANDEE QR SATUAN
+         ==================================================== */}
       {showQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in">
-          <div className="bg-[#FAF6F0] rounded-3xl max-w-xs w-full p-6 border border-[#DECDB8] shadow-2xl space-y-4 text-center">
-            <div className="flex justify-end">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in"
+          onClick={() => setShowQrModal(false)}
+        >
+          <div
+            className="bg-[#FAF6F0] rounded-3xl max-w-lg w-full p-6 border border-[#DECDB8] shadow-2xl space-y-5 my-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-[#DFCBB5] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#2C1E14] text-[#C79A4B] flex items-center justify-center">
+                  <QrCode className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-serif font-bold text-base text-[#302116]">
+                    Standee QR Meja · {selectedTable.name}
+                  </h4>
+                  <p className="text-[11px] text-[#7A6A5B]">
+                    Siap cetak untuk dipasang di meja atau akrilik kafe.
+                  </p>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={() => setShowQrModal(false)}
-                className="p-1 rounded-full hover:bg-[#EDE4D5] text-[#7A6A5B]"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#302116] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                title="Tutup Modal"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4 text-[#8C6222]" />
+                <span>Tutup</span>
               </button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-[#DECDB8] inline-block shadow-sm">
-              <QrCode className="w-24 h-24 text-[#302116] mx-auto" />
+            {/* URL Configuration Bar */}
+            <div className="p-3.5 rounded-2xl bg-[#EDE4D5]/90 border border-[#DFCBB5] space-y-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-[#3D2B1F]">
+                <span className="flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-[#C79A4B]" />
+                  Alamat IP / Domain untuk Scan HP:
+                </span>
+                <span className="text-[10px] text-emerald-800 font-bold bg-emerald-100 px-2 py-0.5 rounded-full">
+                  Wi-Fi: {wifiIp}
+                </span>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBaseUrl(`http://${wifiIp}:3000`)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    baseUrl === `http://${wifiIp}:3000`
+                      ? 'bg-[#2C1E14] text-[#F7F1E8] shadow-xs'
+                      : 'bg-white hover:bg-[#FAF6F0] text-[#5A4535] border border-[#DFCBB5]'
+                  }`}
+                >
+                  IP Wi-Fi Laptop ({wifiIp}:3000)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBaseUrl(window.location.origin)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    baseUrl === window.location.origin
+                      ? 'bg-[#2C1E14] text-[#F7F1E8] shadow-xs'
+                      : 'bg-white hover:bg-[#FAF6F0] text-[#5A4535] border border-[#DFCBB5]'
+                  }`}
+                >
+                  Localhost ({window.location.port || '3000'})
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value.trim())}
+                  placeholder={`http://${wifiIp}:3000 atau https://kopinyapa.com`}
+                  className="flex-1 px-3 py-1.5 bg-white rounded-xl text-xs font-mono text-[#3D2B1F] border border-[#DFCBB5] outline-none focus:ring-1 focus:ring-[#C79A4B]"
+                />
+              </div>
+
+              <div className="p-2 rounded-xl bg-amber-50 border border-amber-200/80 text-[10px] text-amber-900 leading-relaxed">
+                <strong>Catatan Penting:</strong> Agar HP bisa membuka web, HP dan Laptop wajib terhubung ke Wi-Fi yang sama, dan QR harus memakai <strong>IP Wi-Fi ({wifiIp}:3000)</strong>, jangan memakai <em>localhost</em>.
+              </div>
+
+              <p className="text-[10px] text-[#8C7662]">
+                Tautan yang akan dibuka kamera HP:{' '}
+                <strong className="text-[#302116] font-mono">
+                  {baseUrl}/?meja={selectedTable.code}
+                </strong>
+              </p>
             </div>
 
-            <div>
-              <h4 className="font-serif font-bold text-base text-[#302116]">
-                QR Code {selectedTable.name}
-              </h4>
-              <p className="font-mono text-xs font-bold text-[#C79A4B] mt-0.5">
-                {selectedTable.qrId}
+            {/* STANDING ACRYLIC CARD PREVIEW (TARGET PRINT) */}
+            <div className="standee-print-area bg-[#FFFDF9] border-2 border-[#C79A4B]/40 rounded-3xl p-6 text-center max-w-xs mx-auto shadow-md">
+              {/* Brand Header */}
+              <div className="flex items-center justify-center gap-2 mb-1">
+                <div className="w-7 h-7 rounded-full bg-[#2C1E14] flex items-center justify-center text-[#C79A4B] shadow-xs">
+                  <Coffee className="w-3.5 h-3.5 text-[#C79A4B]" />
+                </div>
+                <span className="font-serif font-bold text-sm tracking-widest uppercase text-[#2C1E14]">
+                  KOPI NYAPA
+                </span>
+              </div>
+              <p className="text-[9px] uppercase tracking-widest text-[#8C6222] font-semibold mb-3">
+                Artisan Brew &amp; Slow Bar
               </p>
-              <p className="text-[11px] text-[#7A6A5B] mt-1">
-                Scan untuk langsung membuka menu dan memesan dari meja.
-              </p>
+
+              {/* Table Pill */}
+              <div className="bg-[#2C1E14] text-[#F7F1E8] rounded-2xl py-2 px-5 mb-3 inline-block shadow-sm">
+                <h3 className="font-serif font-bold text-lg tracking-wide text-[#F7F1E8] uppercase">
+                  {selectedTable.name}
+                </h3>
+                <p className="text-[10px] text-[#DECDB8] font-medium">
+                  {selectedTable.areaName || selectedTable.floor}
+                </p>
+              </div>
+
+              {/* High Resolution Real QR Code */}
+              <div className="p-3 bg-white rounded-2xl border border-[#DFCBB5] inline-block shadow-inner mx-auto mb-3">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`QR Code ${selectedTable.name}`}
+                    className="w-44 h-44 mx-auto object-contain"
+                  />
+                ) : (
+                  <div className="w-44 h-44 flex items-center justify-center text-xs text-[#7A6A5B]">
+                    Membuat QR Code...
+                  </div>
+                )}
+              </div>
+
+              {/* Scan Guide */}
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-[#302116]">
+                  Arahkan Kamera HP ke QR Code
+                </p>
+                <p className="text-[10px] text-[#7A6A5B] leading-tight">
+                  Pesan menu favorit Anda langsung dari meja tanpa harus mengantre.
+                </p>
+                <div className="pt-2 flex items-center justify-center gap-1.5 text-[9px] font-mono text-[#8C7662]">
+                  <span>{selectedTable.qrId}</span>
+                  <span>·</span>
+                  <span>{baseUrl}/?meja={selectedTable.code}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex gap-2 pt-2">
+            {/* Action Buttons */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <button
-                onClick={() => {
-                  setShowQrModal(false);
-                  window.print();
-                }}
-                className="flex-1 py-2.5 rounded-2xl bg-[#3D2B1F] text-xs font-semibold text-[#F7F1E8] flex items-center justify-center gap-1.5"
+                onClick={() => window.print()}
+                className="py-2.5 px-3 rounded-2xl bg-[#2C1E14] hover:bg-[#3D2B1F] text-xs font-bold text-[#F7F1E8] flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5 text-[#C79A4B]" />
-                <span>Cetak QR</span>
+                <span>Cetak Standee</span>
+              </button>
+
+              <button
+                onClick={() => handleDownloadQrPng(selectedTable, qrDataUrl)}
+                className="py-2.5 px-3 rounded-2xl bg-[#EDE4D5] hover:bg-[#E2D4C1] text-xs font-bold text-[#302116] border border-[#DFCBB5] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#8C6222]" />
+                <span>Unduh PNG</span>
+              </button>
+
+              <a
+                href={`${baseUrl}/?meja=${selectedTable.code}`}
+                target="_blank"
+                rel="noreferrer"
+                className="py-2.5 px-3 rounded-2xl bg-[#EDE4D5] hover:bg-[#E2D4C1] text-xs font-bold text-[#302116] border border-[#DFCBB5] flex items-center justify-center gap-1.5 transition-all"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-[#8C6222]" />
+                <span>Tes Buka</span>
+              </a>
+
+              <button
+                onClick={() => handleCopyLink(`${baseUrl}/?meja=${selectedTable.code}`)}
+                className="py-2.5 px-3 rounded-2xl bg-[#EDE4D5] hover:bg-[#E2D4C1] text-xs font-bold text-[#302116] border border-[#DFCBB5] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              >
+                {isCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-[#8C6222]" />
+                    <span>Salin Link</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Bottom Close Button */}
+            <div className="pt-2 border-t border-[#DFCBB5]">
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="w-full py-3 rounded-2xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#302116] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95"
+              >
+                <X className="w-4 h-4 text-[#8C6222]" />
+                <span>Tutup Tampilan Barcode</span>
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* ====================================================
+          MODAL: CETAK SEMUA MEJA SEKALIGUS (BATCH PRINT A4)
+         ==================================================== */}
+      {showBatchQrModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto animate-in fade-in"
+          onClick={() => setShowBatchQrModal(false)}
+        >
+          <div
+            className="bg-[#FAF6F0] rounded-3xl max-w-4xl w-full p-6 border border-[#DECDB8] shadow-2xl space-y-5 my-8 max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-[#DFCBB5] pb-3 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#2C1E14] text-[#C79A4B] flex items-center justify-center">
+                  <Printer className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-serif font-bold text-base text-[#302116]">
+                    Cetak Standee Seluruh Meja ({tables.length} Meja)
+                  </h4>
+                  <p className="text-[11px] text-[#7A6A5B]">
+                    Format lembar siap print untuk dipotong dan dimasukkan ke akrilik meja kafe.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-2xl bg-[#2C1E14] hover:bg-[#3D2B1F] text-xs font-bold text-[#F7F1E8] flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#C79A4B]" />
+                  <span>Print Semua (A4)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBatchQrModal(false)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#302116] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                  title="Tutup Modal"
+                >
+                  <X className="w-4 h-4 text-[#8C6222]" />
+                  <span>Tutup</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Standee Cards Grid */}
+            <div className="standee-print-area flex-1 overflow-y-auto p-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                {tables.map((t) => (
+                  <div
+                    key={t.id}
+                    className="bg-[#FFFDF9] border border-[#DFCBB5] rounded-3xl p-4 text-center shadow-xs break-inside-avoid flex flex-col items-center justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-center gap-1.5 mb-1">
+                        <Coffee className="w-3.5 h-3.5 text-[#C79A4B]" />
+                        <span className="font-serif font-bold text-xs uppercase tracking-wider text-[#2C1E14]">
+                          KOPI NYAPA
+                        </span>
+                      </div>
+                      <div className="bg-[#2C1E14] text-[#F7F1E8] rounded-xl py-1 px-3 mb-2 inline-block">
+                        <span className="font-serif font-bold text-sm tracking-wide">
+                          {t.name.toUpperCase()}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-2 bg-white rounded-xl border border-[#DFCBB5] my-1 inline-block">
+                      {batchQrs[t.id] ? (
+                        <img
+                          src={batchQrs[t.id]}
+                          alt={`QR ${t.name}`}
+                          className="w-36 h-36 object-contain"
+                        />
+                      ) : (
+                        <div className="w-36 h-36 flex items-center justify-center text-[10px] text-[#7A6A5B]">
+                          Memuat QR...
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-1">
+                      <p className="text-[11px] font-bold text-[#302116]">
+                        Scan untuk Memesan
+                      </p>
+                      <p className="text-[9px] text-[#7A6A5B]">
+                        {t.floor} · {t.qrId}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bottom Close Button */}
+            <div className="pt-2 border-t border-[#DFCBB5] shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowBatchQrModal(false)}
+                className="w-full py-2.5 rounded-2xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#302116] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs active:scale-95"
+              >
+                <X className="w-4 h-4 text-[#8C6222]" />
+                <span>Tutup Jendela Cetak</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Print Styling for Clean Paper Printouts */}
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          .standee-print-area,
+          .standee-print-area * {
+            visibility: visible !important;
+          }
+          .standee-print-area {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 10px !important;
+            background: white !important;
+            box-shadow: none !important;
+            border: none !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }

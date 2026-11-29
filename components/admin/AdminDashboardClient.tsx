@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { getAllOrders } from '@/lib/queries';
+import { getAllOrders, isMysqlMode } from '@/lib/queries';
 
 interface AdminDashboardClientProps {
   initialPendapatan?: number;
@@ -106,16 +106,40 @@ export function AdminDashboardClient({
 
     fetchDashboardData();
 
-    try {
-      const supabase = createClient();
-      channel = supabase
-        .channel('admin-dashboard-realtime')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-          fetchDashboardData();
-        })
-        .subscribe();
-    } catch (e) {
-      console.warn('Realtime channel error in AdminDashboard:', e);
+    // Hanya aktifkan Supabase Realtime jika mode database Supabase aktif
+    if (!isMysqlMode()) {
+      try {
+        const supabase = createClient();
+        channel = supabase
+          .channel('admin-dashboard-realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+            fetchDashboardData();
+          })
+          .subscribe();
+      } catch (e) {
+        console.warn('Realtime channel error in AdminDashboard:', e);
+      }
+    }
+
+    const handleOrderEvent = () => {
+      fetchDashboardData();
+    };
+    window.addEventListener('senyap_kopi_new_order', handleOrderEvent);
+    window.addEventListener('senyap_kopi_order_status_changed', handleOrderEvent);
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'senyap_kopi_new_order_event' || e.key === 'senyap_kopi_order_status_sync') {
+        fetchDashboardData();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.onmessage = () => {
+        fetchDashboardData();
+      };
     }
 
     const handleResetEvent = () => {
@@ -130,7 +154,11 @@ export function AdminDashboardClient({
           supabase.removeChannel(channel);
         } catch (e) {}
       }
+      window.removeEventListener('senyap_kopi_new_order', handleOrderEvent);
+      window.removeEventListener('senyap_kopi_order_status_changed', handleOrderEvent);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('senyap_kopi_sales_reset', handleResetEvent);
+      if (bc) bc.close();
     };
   }, []);
 

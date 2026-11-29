@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, ChevronDown, User, LogOut, Coffee } from 'lucide-react';
+import { Search, ChevronDown, User, LogOut, Coffee, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 
 interface AdminHeaderProps {
@@ -40,8 +40,21 @@ export function AdminHeader({
         </div>
       </div>
 
-      {/* Right: Barista Profile Badge */}
-      <div className="flex items-center gap-4">
+      {/* Right: Barista Profile Badge & Chat Shortcut */}
+      <div className="flex items-center gap-3">
+        <Link
+          href="/admin/chat"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#302116] text-xs font-semibold border border-[#DECDB8] transition-all shadow-2xs"
+          title="Buka Live Chat Barista"
+        >
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+          </span>
+          <MessageSquare className="w-3.5 h-3.5 text-[#C79A4B]" />
+          <span className="hidden sm:inline">Live Chat Meja</span>
+        </Link>
+
         <div className="relative">
           <button
             onClick={() => setShowProfileMenu(!showProfileMenu)}

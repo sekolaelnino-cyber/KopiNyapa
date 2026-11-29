@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { getMenuItems, createMenuItem, updateMenuItem, deleteMenuItem } from '@/lib/queries';
+import { getMenuItems, createMenuItem, updateMenuItem, deleteMenuItem, isMysqlMode } from '@/lib/queries';
 import { MenuItem } from '@/lib/types';
 import {
   Coffee,
@@ -166,23 +166,26 @@ export function MenuManagementClient() {
     }
     loadDbMenu();
 
-    const channel = supabase
-      .channel('admin-menu-mgmt-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'menu_items' },
-        async () => {
-          try {
-            const dbItems = await getMenuItems(supabase);
-            if (dbItems && dbItems.length > 0) {
-              setMenuList(dbItems.map(mapDbToMenuData));
+    let channel: any;
+    if (!isMysqlMode()) {
+      channel = supabase
+        .channel('admin-menu-mgmt-realtime')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'menu_items' },
+          async () => {
+            try {
+              const dbItems = await getMenuItems(supabase);
+              if (dbItems && dbItems.length > 0) {
+                setMenuList(dbItems.map(mapDbToMenuData));
+              }
+            } catch (e) {
+              console.warn('Realtime menu reload error:', e);
             }
-          } catch (e) {
-            console.warn('Realtime menu reload error:', e);
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    }
 
     const handleAvailabilityEvent = (e: any) => {
       const { id, isAvailable } = e.detail || {};

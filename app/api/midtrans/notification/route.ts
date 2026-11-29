@@ -50,52 +50,68 @@ export async function POST(req: NextRequest) {
       isCancelled = true;
     }
 
-    // 4. Perbarui status order di Supabase
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    // 4. Perbarui status order (MySQL atau Supabase)
+    const isMysql = process.env.DATABASE_PROVIDER === 'mysql';
 
-    if (supabaseUrl && supabaseAnonKey) {
-      const supabase = createClient(supabaseUrl, supabaseAnonKey);
-
-      if (isPaid) {
-        // Cari order berdasarkan order_number (#SK-XXXX atau SK-XXXX)
-        const { data: matchedOrders } = await supabase
-          .from('orders')
-          .select('id, order_number, status, payment_status')
-          .or(`order_number.eq.${candidateOrderNum},order_number.eq.#${candidateOrderNum}`)
-          .limit(1);
-
-        if (matchedOrders && matchedOrders.length > 0) {
-          const target = matchedOrders[0];
-          await supabase
-            .from('orders')
-            .update({
-              payment_status: 'paid',
-              payment_method: 'online',
-              // Pastikan masuk ke antrean barista jika sebelumnya belum received
-              status: target.status === 'received' ? 'received' : target.status,
-            })
-            .eq('id', target.id);
-
-          console.log(`[Midtrans Webhook] Pesanan ${target.order_number} berhasil diverifikasi LUNAS (${payment_type || 'online'}).`);
+    if (isMysql) {
+      try {
+        const { updateOrderPaymentMysql, updateOrderStatusMysql } = await import('@/lib/mysql/queries');
+        if (isPaid) {
+          await updateOrderPaymentMysql(candidateOrderNum, 'paid', 'online');
+          console.log(`[Midtrans Webhook - MySQL] Pesanan ${candidateOrderNum} berhasil diverifikasi LUNAS.`);
+        } else if (isCancelled) {
+          await updateOrderStatusMysql(candidateOrderNum, 'cancelled');
+          console.log(`[Midtrans Webhook - MySQL] Pesanan ${candidateOrderNum} dibatalkan.`);
         }
-      } else if (isCancelled) {
-        const { data: matchedOrders } = await supabase
-          .from('orders')
-          .select('id, order_number, payment_status')
-          .or(`order_number.eq.${candidateOrderNum},order_number.eq.#${candidateOrderNum}`)
-          .limit(1);
+      } catch (mysqlErr) {
+        console.warn('[Midtrans Webhook - MySQL Notice]:', mysqlErr);
+      }
+    } else {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-        if (matchedOrders && matchedOrders.length > 0 && matchedOrders[0].payment_status !== 'paid') {
-          await supabase
+      if (supabaseUrl && supabaseAnonKey) {
+        const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
+        if (isPaid) {
+          // Cari order berdasarkan order_number (#SK-XXXX atau SK-XXXX)
+          const { data: matchedOrders } = await supabase
             .from('orders')
-            .update({
-              payment_status: 'pending',
-              status: 'cancelled',
-            })
-            .eq('id', matchedOrders[0].id);
+            .select('id, order_number, status, payment_status')
+            .or(`order_number.eq.${candidateOrderNum},order_number.eq.#${candidateOrderNum}`)
+            .limit(1);
 
-          console.log(`[Midtrans Webhook] Pesanan ${candidateOrderNum} kadaluarsa / dibatalkan.`);
+          if (matchedOrders && matchedOrders.length > 0) {
+            const target = matchedOrders[0];
+            await supabase
+              .from('orders')
+              .update({
+                payment_status: 'paid',
+                payment_method: 'online',
+                status: target.status === 'received' ? 'received' : target.status,
+              })
+              .eq('id', target.id);
+
+            console.log(`[Midtrans Webhook - Supabase] Pesanan ${target.order_number} berhasil diverifikasi LUNAS (${payment_type || 'online'}).`);
+          }
+        } else if (isCancelled) {
+          const { data: matchedOrders } = await supabase
+            .from('orders')
+            .select('id, order_number, payment_status')
+            .or(`order_number.eq.${candidateOrderNum},order_number.eq.#${candidateOrderNum}`)
+            .limit(1);
+
+          if (matchedOrders && matchedOrders.length > 0 && matchedOrders[0].payment_status !== 'paid') {
+            await supabase
+              .from('orders')
+              .update({
+                payment_status: 'pending',
+                status: 'cancelled',
+              })
+              .eq('id', matchedOrders[0].id);
+
+            console.log(`[Midtrans Webhook - Supabase] Pesanan ${candidateOrderNum} kadaluarsa / dibatalkan.`);
+          }
         }
       }
     }

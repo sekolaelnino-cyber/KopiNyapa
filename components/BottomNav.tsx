@@ -2,7 +2,7 @@
 
 import React from 'react';
 
-export type NavTab = 'menu' | 'brew' | 'bag' | 'sanctuary';
+export type NavTab = 'menu' | 'brew' | 'bag';
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -103,29 +103,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           </div>
           <span className="text-[10px] tracking-wider mt-0.5">Bag</span>
           {activeTab === 'bag' && (
-            <div className="w-1.5 h-1.5 bg-[#2C1E14] rounded-full mt-0.5"></div>
-          )}
-        </button>
-
-        {/* 4. Sanctuary (Riwayat & Profil) */}
-        <button
-          id="nav-tab-sanctuary"
-          onClick={() => onSelectTab('sanctuary')}
-          className={`flex flex-col items-center justify-center flex-1 py-1 transition-all duration-200 ${
-            activeTab === 'sanctuary'
-              ? 'text-[#2C1E14] font-bold'
-              : 'text-[#8C7662] hover:text-[#2C1E14]'
-          }`}
-        >
-          <span
-            className={`material-symbols-outlined text-[22px] ${
-              activeTab === 'sanctuary' ? 'material-symbols-outlined-fill' : ''
-            }`}
-          >
-            spa
-          </span>
-          <span className="text-[10px] tracking-wider mt-0.5">Sanctuary</span>
-          {activeTab === 'sanctuary' && (
             <div className="w-1.5 h-1.5 bg-[#2C1E14] rounded-full mt-0.5"></div>
           )}
         </button>

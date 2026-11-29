@@ -14,8 +14,14 @@ export function KasirSidebar({ staffName }: { staffName: string }) {
   const router = useRouter();
 
   const handleLogout = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    try {
+      if (process.env.NEXT_PUBLIC_DATABASE_PROVIDER === 'mysql') {
+        await fetch('/api/staff/logout', { method: 'POST' });
+      } else {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+      }
+    } catch {}
     router.push('/staff/login');
     router.refresh();
   };

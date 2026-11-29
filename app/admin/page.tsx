@@ -8,37 +8,67 @@ export default async function AdminDashboardPage() {
   let totalMeja = 18;
 
   try {
-    const supabase = await createClient();
+    if (process.env.DATABASE_PROVIDER === 'mysql') {
+      const { query } = await import('@/lib/mysql/db');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+      const [todayOrders, allTables, activeOrders] = await Promise.all([
+        query<any[]>(
+          'SELECT total, status FROM orders WHERE created_at >= ?',
+          [today]
+        ),
+        query<any[]>('SELECT id FROM tables'),
+        query<any[]>(
+          'SELECT DISTINCT table_id FROM orders WHERE status IN ("received", "preparing", "ready")'
+        ),
+      ]);
 
-    const { data: todayOrders } = await supabase
-      .from('orders')
-      .select('total, status, created_at')
-      .gte('created_at', today.toISOString());
+      if (todayOrders) {
+        pendapatanHariIni = todayOrders
+          .filter((o) => o.status === 'completed')
+          .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+        totalPesananHariIni = todayOrders.length;
+      }
+      if (allTables && allTables.length > 0) {
+        totalMeja = allTables.length;
+      }
+      if (activeOrders && activeOrders.length > 0) {
+        mejaAktif = activeOrders.length;
+      }
+    } else {
+      const supabase = await createClient();
 
-    const { data: allTables } = await supabase.from('tables').select('id');
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-    const { data: activeOrders } = await supabase
-      .from('orders')
-      .select('table_id')
-      .in('status', ['received', 'preparing', 'ready']);
+      const { data: todayOrders } = await supabase
+        .from('orders')
+        .select('total, status, created_at')
+        .gte('created_at', today.toISOString());
 
-    if (todayOrders) {
-      pendapatanHariIni = todayOrders
-        .filter((o) => o.status === 'completed')
-        .reduce((sum, o) => sum + (o.total ?? 0), 0);
-      totalPesananHariIni = todayOrders.length;
-    }
+      const { data: allTables } = await supabase.from('tables').select('id');
 
-    if (allTables && allTables.length > 0) {
-      totalMeja = allTables.length;
-    }
+      const { data: activeOrders } = await supabase
+        .from('orders')
+        .select('table_id')
+        .in('status', ['received', 'preparing', 'ready']);
 
-    if (activeOrders && activeOrders.length > 0) {
-      const activeCount = new Set(activeOrders.map((o) => o.table_id)).size;
-      mejaAktif = activeCount;
+      if (todayOrders) {
+        pendapatanHariIni = todayOrders
+          .filter((o) => o.status === 'completed')
+          .reduce((sum, o) => sum + (o.total ?? 0), 0);
+        totalPesananHariIni = todayOrders.length;
+      }
+
+      if (allTables && allTables.length > 0) {
+        totalMeja = allTables.length;
+      }
+
+      if (activeOrders && activeOrders.length > 0) {
+        const activeCount = new Set(activeOrders.map((o) => o.table_id)).size;
+        mejaAktif = activeCount;
+      }
     }
   } catch {
     // Default to clean 0 state

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MenuItem, TableInfo, Order } from './types';
+import { DEFAULT_MENU_ITEMS, DEFAULT_TABLES, DEFAULT_ORDERS } from './default-data';
 
 // --- Row shapes from Postgres ---
 
@@ -29,6 +30,7 @@ type TableRow = {
 type OrderRow = {
   id: string;
   order_number: string;
+  customer_name?: string | null;
   table_id: string;
   table_name: string;
   floor: string;
@@ -135,6 +137,7 @@ export function mapOrder(row: OrderRow): Order {
   return {
     id: row.id,
     orderNumber: row.order_number,
+    customerName: row.customer_name || 'Tamu',
     tableId: row.table_id,
     table: row.table_name,
     floor: row.floor,
@@ -155,38 +158,92 @@ export function mapOrder(row: OrderRow): Order {
   };
 }
 
+// Helper to detect if MySQL is the active database provider
+export const isMysqlMode = (): boolean => {
+  if (typeof window !== 'undefined') {
+    return process.env.NEXT_PUBLIC_DATABASE_PROVIDER === 'mysql';
+  }
+  return process.env.DATABASE_PROVIDER === 'mysql';
+};
+
 // ============================================================
 // 1. MENU ITEMS (CRUD)
 // ============================================================
 
 export async function getMenuItems(
-  supabase: SupabaseClient,
+  supabase?: SupabaseClient,
   cookieString?: string
 ): Promise<MenuItem[]> {
-  let { data, error } = await supabase
-    .from('menu_items')
-    .select('*')
-    .order('created_at', { ascending: true });
-
-  if (error && (error.message.includes('created_at') || error.code === '42703')) {
-    const retry = await supabase.from('menu_items').select('*');
-    if (!retry.error && retry.data) {
-      data = retry.data;
-      error = null;
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { getMenuItemsMysql } = await import('./mysql/queries');
+        return await getMenuItemsMysql();
+      } catch (err: any) {
+        console.warn('getMenuItems MySQL server notice:', err?.message || err);
+      }
+    } else {
+      try {
+        const res = await fetch('/api/menu').then((r) => r.json());
+        if (res.success && res.data) return res.data;
+      } catch (err: any) {
+        console.warn('getMenuItems MySQL client fetch notice:', err?.message || err);
+      }
     }
   }
 
-  if (error) {
-    console.warn('getMenuItems error, fallback mode:', error.message);
-    return [];
+  if (supabase) {
+    try {
+      let { data, error } = await supabase
+        .from('menu_items')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      if (error && (error.message.includes('created_at') || error.code === '42703')) {
+        const retry = await supabase.from('menu_items').select('*');
+        if (!retry.error && retry.data) {
+          data = retry.data;
+          error = null;
+        }
+      }
+
+      if (!error && data && data.length > 0) {
+        return (data as MenuItemRow[]).map((row) => mapMenuItem(row, cookieString));
+      }
+    } catch (err: any) {
+      console.warn('getMenuItems Supabase notice:', err?.message || err);
+    }
   }
-  return (data as MenuItemRow[]).map((row) => mapMenuItem(row, cookieString));
+
+  // Fallback to default items if DB is offline/empty
+  const unavailableIds = getUnavailableItemIds(cookieString);
+  return DEFAULT_MENU_ITEMS.map((item) => ({
+    ...item,
+    isAvailable: unavailableIds.includes(item.id) ? false : (item.isAvailable !== false),
+  }));
 }
 
 export async function createMenuItem(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   item: Omit<MenuItem, 'id'> & { id?: string }
 ): Promise<MenuItem> {
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      const { createMenuItemMysql } = await import('./mysql/queries');
+      return createMenuItemMysql(item);
+    } else {
+      const res = await fetch('/api/menu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      }).then((r) => r.json());
+      if (res.success && res.data) return res.data;
+      throw new Error(res.error || 'Gagal menambahkan menu di MySQL');
+    }
+  }
+
+  if (!supabase) throw new Error('Supabase client is not available');
+
   const newId = item.id || `cf-${Date.now()}`;
   const { data, error } = await supabase
     .from('menu_items')
@@ -211,13 +268,32 @@ export async function createMenuItem(
 }
 
 export async function updateMenuItem(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   id: string,
   updates: Partial<MenuItem>
 ): Promise<MenuItem> {
   // Sync availability locally so all views react instantly
   if (updates.isAvailable !== undefined) {
     setItemAvailability(id, updates.isAvailable);
+  }
+
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      const { updateMenuItemMysql } = await import('./mysql/queries');
+      return updateMenuItemMysql(id, updates);
+    } else {
+      const res = await fetch('/api/menu', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...updates }),
+      }).then((r) => r.json());
+      if (res.success && res.data) return res.data;
+      return { id, ...updates } as MenuItem;
+    }
+  }
+
+  if (!supabase) {
+    return { id, ...updates } as MenuItem;
   }
 
   const payload: any = {};
@@ -235,7 +311,6 @@ export async function updateMenuItem(
   try {
     let res = await supabase.from('menu_items').update(payload).eq('id', id).select('*').single();
 
-    // If is_available column is missing on DB schema (PGRST204), retry without it
     if (res.error && (res.error.code === 'PGRST204' || res.error.message.includes('is_available'))) {
       const safePayload = { ...payload };
       delete safePayload.is_available;
@@ -268,9 +343,20 @@ export async function updateMenuItem(
 }
 
 export async function deleteMenuItem(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   id: string
 ): Promise<boolean> {
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      const { deleteMenuItemMysql } = await import('./mysql/queries');
+      return deleteMenuItemMysql(id);
+    } else {
+      await fetch(`/api/menu?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+      return true;
+    }
+  }
+
+  if (!supabase) return true;
   const { error } = await supabase.from('menu_items').delete().eq('id', id);
   if (error) throw error;
   return true;
@@ -280,20 +366,58 @@ export async function deleteMenuItem(
 // 2. TABLES (CRUD)
 // ============================================================
 
-export async function getTables(supabase: SupabaseClient): Promise<TableInfo[]> {
-  const { data, error } = await supabase.from('tables').select('*').order('id');
-  if (error) {
-    console.warn('getTables error, fallback mode:', error.message);
-    return [];
+export async function getTables(supabase?: SupabaseClient): Promise<TableInfo[]> {
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { getTablesMysql } = await import('./mysql/queries');
+        return await getTablesMysql();
+      } catch (err: any) {
+        console.warn('getTables MySQL server notice:', err?.message || err);
+      }
+    } else {
+      try {
+        const res = await fetch('/api/tables').then((r) => r.json());
+        if (res.success && res.data) return res.data;
+      } catch (err: any) {
+        console.warn('getTables MySQL client fetch notice:', err?.message || err);
+      }
+    }
   }
-  return (data as TableRow[]).map(mapTable);
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.from('tables').select('*').order('id');
+      if (!error && data && data.length > 0) {
+        return (data as TableRow[]).map(mapTable);
+      }
+    } catch (err: any) {
+      console.warn('getTables fallback active:', err?.message || err);
+    }
+  }
+  return DEFAULT_TABLES;
 }
 
 export async function updateTableStatus(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   id: string,
   status: TableInfo['status']
 ): Promise<void> {
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      const { updateTableStatusMysql } = await import('./mysql/queries');
+      return updateTableStatusMysql(id, status);
+    } else {
+      await fetch('/api/tables', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+      return;
+    }
+  }
+
+  if (!supabase) return;
   const { error } = await supabase.from('tables').update({ status }).eq('id', id);
   if (error) throw error;
 }
@@ -321,118 +445,346 @@ export function clearSalesResetTimestamp(): void {
   window.dispatchEvent(new CustomEvent('senyap_kopi_sales_reset', { detail: null }));
 }
 
-export async function clearAllOrders(supabase: SupabaseClient): Promise<boolean> {
+export const LOCAL_ORDERS_KEY = 'senyap_kopi_local_orders';
+export const NEW_ORDER_EVENT_KEY = 'senyap_kopi_new_order_event';
+
+export function getLocalOrders(): Order[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+export function saveLocalOrder(order: Order): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalOrders();
+    const updated = [
+      order,
+      ...current.filter((o) => o.id !== order.id && o.orderNumber !== order.orderNumber),
+    ];
+    localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(updated));
+  } catch {}
+}
+
+export function updateLocalOrder(orderId: string, updates: Partial<Order>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalOrders();
+    const cleanId = orderId ? orderId.replace(/^#+/, '') : '';
+    let matched = false;
+    const updated = current.map((ord) => {
+      const match =
+        ord.id === orderId ||
+        ord.orderNumber === orderId ||
+        (cleanId.length > 0 && (
+          ord.id.replace(/^#+/, '') === cleanId ||
+          (ord.orderNumber && ord.orderNumber.replace(/^#+/, '') === cleanId)
+        ));
+      if (match) {
+        matched = true;
+        return { ...ord, ...updates };
+      }
+      return ord;
+    });
+
+    if (!matched && updates.orderNumber && updates.items) {
+      updated.push({ ...(updates as Order), id: orderId });
+    }
+
+    localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(updated));
+  } catch {}
+}
+
+export function broadcastNewOrder(order: Order): void {
+  if (typeof window === 'undefined') return;
+  try {
+    saveLocalOrder(order);
+    window.dispatchEvent(new CustomEvent('senyap_kopi_new_order', { detail: order }));
+    localStorage.setItem(
+      NEW_ORDER_EVENT_KEY,
+      JSON.stringify({ order, timestamp: Date.now() })
+    );
+    if ('BroadcastChannel' in window) {
+      const bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.postMessage({ type: 'NEW_ORDER', order });
+      bc.close();
+    }
+  } catch (e) {
+    console.warn('broadcastNewOrder notice:', e);
+  }
+}
+
+export async function clearAllOrders(supabase?: SupabaseClient): Promise<boolean> {
   // 1. Mark local reset timestamp immediately so reports zero out
   setSalesResetTimestamp(new Date().toISOString());
 
-  // 2. Try deleting from Supabase
-  try {
-    const { error } = await supabase
-      .from('orders')
-      .delete()
-      .neq('id', '00000000-0000-0000-0000-000000000000');
-    if (error) {
-      console.warn('Supabase delete orders notice:', error.message);
+  // 2. Clear local storage orders
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem(LOCAL_ORDERS_KEY);
+    } catch {}
+  }
+
+  // 3. MySQL mode
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { clearAllOrdersMysql } = await import('./mysql/queries');
+        return await clearAllOrdersMysql();
+      } catch (e) {
+        console.warn('clearAllOrders MySQL notice:', e);
+      }
+    } else {
+      try {
+        await fetch('/api/orders', { method: 'DELETE' });
+      } catch (e) {
+        console.warn('clearAllOrders MySQL client notice:', e);
+      }
+      return true;
     }
-  } catch (e) {
-    console.warn('Error clearing orders from DB:', e);
+  }
+
+  // 4. Try deleting from Supabase
+  if (supabase) {
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) {
+        console.warn('Supabase delete orders notice:', error.message);
+      }
+    } catch (e) {
+      console.warn('Error clearing orders from DB:', e);
+    }
   }
   return true;
 }
 
 export async function getOrders(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   sessionId: string
 ): Promise<Order[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .eq('session_id', sessionId)
-    .order('created_at', { ascending: false });
+  let dbOrders: Order[] = [];
 
-  if (error) {
-    console.warn('getOrders error, fallback mode:', error.message);
-    return [];
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { getOrdersMysql } = await import('./mysql/queries');
+        dbOrders = await getOrdersMysql(sessionId);
+      } catch (err: any) {
+        console.warn('getOrders MySQL notice:', err?.message || err);
+      }
+    } else {
+      try {
+        const res = await fetch(`/api/orders?sessionId=${encodeURIComponent(sessionId)}`).then((r) => r.json());
+        if (res.success && res.data) dbOrders = res.data;
+      } catch (err: any) {
+        console.warn('getOrders MySQL client notice:', err?.message || err);
+      }
+    }
+  } else if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('session_id', sessionId)
+        .order('created_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        dbOrders = (data as OrderRow[]).map(mapOrder);
+      }
+    } catch (err: any) {
+      console.warn('getOrders DB notice:', err?.message || err);
+    }
   }
-  let orders = (data as OrderRow[]).map(mapOrder);
+
+  const localOrders = getLocalOrders();
+  const sessionOrders = localOrders.filter((o: any) => o.session_id === sessionId || !o.session_id);
+
+  let merged = Array.from(
+    new Map([...sessionOrders, ...dbOrders].map((o) => [o.id, o])).values()
+  );
+
   const resetTime = getSalesResetTimestamp();
   if (resetTime) {
     const resetDate = new Date(resetTime).getTime();
-    orders = orders.filter((o) => new Date(o.createdAt).getTime() >= resetDate);
+    merged = merged.filter((o) => new Date(o.createdAt).getTime() >= resetDate);
   }
-  return orders;
+  return merged;
 }
 
-export async function getAllOrders(supabase: SupabaseClient): Promise<Order[]> {
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*')
-    .order('created_at', { ascending: false });
+export async function getAllOrders(supabase?: SupabaseClient): Promise<Order[]> {
+  let dbOrders: Order[] = [];
 
-  if (error) {
-    console.warn('getAllOrders error, fallback mode:', error.message);
-    return [];
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { getAllOrdersMysql } = await import('./mysql/queries');
+        dbOrders = await getAllOrdersMysql();
+      } catch (err: any) {
+        console.warn('getAllOrders MySQL notice:', err?.message || err);
+      }
+    } else {
+      try {
+        const res = await fetch('/api/orders').then((r) => r.json());
+        if (res.success && res.data) dbOrders = res.data;
+      } catch (err: any) {
+        console.warn('getAllOrders MySQL client notice:', err?.message || err);
+      }
+    }
+  } else if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!error && data && data.length > 0) {
+        dbOrders = (data as OrderRow[]).map(mapOrder);
+      }
+    } catch (err: any) {
+      console.warn('getAllOrders DB notice:', err?.message || err);
+    }
   }
-  let orders = (data as OrderRow[]).map(mapOrder);
+
+  const localOrders = getLocalOrders();
+  const mergedMap = new Map<string, Order>();
+
+  // 1. Masukkan pesanan lokal terlebih dahulu sebagai basis/offline fallback
+  for (const o of localOrders) {
+    if (o.id) mergedMap.set(o.id, o);
+    if (o.orderNumber) mergedMap.set(o.orderNumber, o);
+  }
+
+  // 2. Masukkan pesanan basis data (MySQL / Supabase) KEDUA agar data DB resmi selalu menang/override!
+  for (const o of dbOrders) {
+    if (o.id) mergedMap.set(o.id, o);
+    if (o.orderNumber) mergedMap.set(o.orderNumber, o);
+
+    // Sinkronkan data DB terbaru kembali ke cache lokal agar tidak pernah bentrok
+    updateLocalOrder(o.id, o);
+    if (o.orderNumber) {
+      updateLocalOrder(o.orderNumber, o);
+    }
+  }
+
+  let allOrders = Array.from(new Set(mergedMap.values()));
+
+  if (allOrders.length === 0) {
+    allOrders = [...DEFAULT_ORDERS];
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(DEFAULT_ORDERS));
+      } catch {}
+    }
+  }
+
   const resetTime = getSalesResetTimestamp();
   if (resetTime) {
     const resetDate = new Date(resetTime).getTime();
-    orders = orders.filter((o) => new Date(o.createdAt).getTime() >= resetDate);
+    allOrders = allOrders.filter((o) => new Date(o.createdAt).getTime() >= resetDate);
   }
-  return orders;
+
+  allOrders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return allOrders;
 }
 
 export async function createOrder(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   sessionId: string,
   tableId: string,
   order: Order
 ): Promise<Order> {
-  // Validate UUID format
-  const validId = order.id && order.id.includes('-') && order.id.length === 36 ? order.id : undefined;
+  // Broadcast and store locally immediately so all open tabs receive it in 0ms!
+  broadcastNewOrder(order);
 
-  // Build full payload
-  const fullPayload: any = {
-    id: validId,
-    session_id: sessionId,
-    table_id: tableId,
-    order_number: order.orderNumber,
-    table_name: order.table,
-    floor: order.floor,
-    items: order.items,
-    subtotal: order.subtotal,
-    discount: order.discount,
-    tax: order.tax,
-    total: order.total,
-    payment_method: order.paymentMethod,
-    payment_status: order.paymentStatus,
-    status: order.status,
-    estimated_minutes: order.estimatedMinutes || 5,
-    barista_name: order.baristaName || 'Barista Ari',
-    notes: order.notes || null,
-    promo_code: order.promoCode ?? null,
-  };
-
-  let res = await supabase.from('orders').insert(fullPayload).select('*').single();
-
-  // If failed due to missing notes/barista_name columns (PGRST204), retry with base payload
-  if (res.error && (res.error.message.includes('barista_name') || res.error.message.includes('notes') || res.error.code === 'PGRST204')) {
-    const safePayload = { ...fullPayload };
-    delete safePayload.barista_name;
-    delete safePayload.notes;
-    res = await supabase.from('orders').insert(safePayload).select('*').single();
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { createOrderMysql } = await import('./mysql/queries');
+        return await createOrderMysql(sessionId, tableId, order);
+      } catch (err) {
+        console.warn('createOrder MySQL server error:', err);
+      }
+    } else {
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, tableId, order }),
+        }).then((r) => r.json());
+        if (res.success && res.data) {
+          saveLocalOrder(res.data);
+          return res.data;
+        }
+      } catch (e) {
+        console.warn('createOrder MySQL client notice:', e);
+      }
+      return order;
+    }
   }
 
-  // If failed due to foreign key table_id (23503), fallback to known valid table
-  if (res.error && (res.error.code === '23503' || res.error.message.includes('foreign key'))) {
-    const safePayload = { ...fullPayload, table_id: '18' };
-    delete safePayload.barista_name;
-    delete safePayload.notes;
-    res = await supabase.from('orders').insert(safePayload).select('*').single();
+  if (supabase) {
+    try {
+      const validId = order.id && order.id.includes('-') && order.id.length === 36 ? order.id : undefined;
+      const fullPayload: any = {
+        id: validId,
+        session_id: sessionId,
+        table_id: tableId,
+        order_number: order.orderNumber,
+        customer_name: (order.customerName || 'Tamu').trim(),
+        table_name: order.table,
+        floor: order.floor,
+        items: order.items,
+        subtotal: order.subtotal,
+        discount: order.discount,
+        tax: order.tax,
+        total: order.total,
+        payment_method: order.paymentMethod,
+        payment_status: order.paymentStatus,
+        status: order.status,
+        estimated_minutes: order.estimatedMinutes || 5,
+        barista_name: order.baristaName || 'Barista Ari',
+        notes: order.notes || null,
+        promo_code: order.promoCode ?? null,
+      };
+
+      let res = await supabase.from('orders').insert(fullPayload).select('*').single();
+
+      if (res.error && (res.error.message.includes('barista_name') || res.error.message.includes('notes') || res.error.message.includes('customer_name') || res.error.code === 'PGRST204')) {
+        const safePayload = { ...fullPayload };
+        delete safePayload.barista_name;
+        delete safePayload.notes;
+        delete safePayload.customer_name;
+        res = await supabase.from('orders').insert(safePayload).select('*').single();
+      }
+
+      if (res.error && (res.error.code === '23503' || res.error.message.includes('foreign key'))) {
+        const safePayload = { ...fullPayload, table_id: 'mb-04' };
+        delete safePayload.barista_name;
+        delete safePayload.notes;
+        delete safePayload.customer_name;
+        res = await supabase.from('orders').insert(safePayload).select('*').single();
+      }
+
+      if (res.data) {
+        const mapped = mapOrder(res.data as OrderRow);
+        saveLocalOrder(mapped);
+        return mapped;
+      }
+    } catch (err) {
+      console.warn('createOrder Supabase notice (persisted to local):', err);
+    }
   }
 
-  if (res.error) throw res.error;
-  return mapOrder(res.data as OrderRow);
+  return order;
 }
 
 export const ORDER_STATUS_SYNC_KEY = 'senyap_kopi_order_status_sync';
@@ -477,17 +829,47 @@ export function broadcastOrderStatusChange(payload: {
 }
 
 export async function updateOrderStatus(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   orderId: string,
   status: Order['status'],
   baristaName?: string,
   orderNumber?: string
 ): Promise<void> {
+  // 1. Perbarui cache lokal seketika (0ms) agar saat interval polling berjalan, status tidak mental balik
+  updateLocalOrder(orderId, { status, baristaName });
+  if (orderNumber) {
+    updateLocalOrder(orderNumber, { status, baristaName });
+  }
+
+  // 2. Broadcast immediately (0ms) so customer window updates in real-time
+  broadcastOrderStatusChange({ id: orderId, orderNumber, status, baristaName });
+
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { updateOrderStatusMysql } = await import('./mysql/queries');
+        return await updateOrderStatusMysql(orderId, status, baristaName, orderNumber);
+      } catch (err) {
+        console.warn('updateOrderStatus MySQL server error:', err);
+      }
+    } else {
+      try {
+        await fetch('/api/orders', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId, status, baristaName, orderNumber }),
+        });
+      } catch (e) {
+        console.warn('updateOrderStatus MySQL client notice:', e);
+      }
+      return;
+    }
+  }
+
+  if (!supabase) return;
+
   const payload: any = { status };
   if (baristaName) payload.barista_name = baristaName;
-
-  // Broadcast immediately (0ms) so customer window updates in real-time
-  broadcastOrderStatusChange({ id: orderId, orderNumber, status, baristaName });
 
   let { error } = await supabase.from('orders').update(payload).eq('id', orderId);
   
@@ -509,16 +891,47 @@ export async function updateOrderStatus(
 }
 
 export async function updateOrderPayment(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient | undefined,
   orderId: string,
   paymentStatus: Order['paymentStatus'],
   paymentMethod?: Order['paymentMethod'],
   orderNumber?: string
 ): Promise<void> {
+  // 1. Perbarui cache lokal seketika
+  updateLocalOrder(orderId, { paymentStatus, paymentMethod });
+  if (orderNumber) {
+    updateLocalOrder(orderNumber, { paymentStatus, paymentMethod });
+  }
+
+  // 2. Broadcast immediately
+  broadcastOrderStatusChange({ id: orderId, orderNumber, paymentStatus });
+
+  if (isMysqlMode()) {
+    if (typeof window === 'undefined') {
+      try {
+        const { updateOrderPaymentMysql } = await import('./mysql/queries');
+        return await updateOrderPaymentMysql(orderId, paymentStatus, paymentMethod, orderNumber);
+      } catch (err) {
+        console.warn('updateOrderPayment MySQL server error:', err);
+      }
+    } else {
+      try {
+        await fetch('/api/orders', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId, paymentStatus, paymentMethod, orderNumber }),
+        });
+      } catch (e) {
+        console.warn('updateOrderPayment MySQL client notice:', e);
+      }
+      return;
+    }
+  }
+
+  if (!supabase) return;
+
   const payload: any = { payment_status: paymentStatus };
   if (paymentMethod) payload.payment_method = paymentMethod;
-
-  broadcastOrderStatusChange({ id: orderId, orderNumber, paymentStatus });
 
   let { error } = await supabase.from('orders').update(payload).eq('id', orderId);
   if (error) {

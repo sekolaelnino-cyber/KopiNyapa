@@ -15,12 +15,14 @@ import {
   User,
   Coffee,
   CheckCircle2,
+  Printer,
 } from 'lucide-react';
+import { generateReceiptPdf, printReceipt } from '@/lib/receipt-pdf';
 
 interface ProfileScreenProps {
   orders: Order[];
   currentTable: TableInfo;
-  onSelectTableClick: () => void;
+  onSelectTableClick?: () => void;
   onOpenBaristaChat: () => void;
   onOpenWifiModal: () => void;
   onReorder?: (order: Order) => void;
@@ -122,6 +124,42 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const [filterTab, setFilterTab] = useState<'all' | 'completed' | 'cancelled'>('all');
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedReceipt, setSelectedReceipt] = useState<HistoricalRecord | null>(null);
+
+  const handleDownloadHistoricalPdf = (record: HistoricalRecord) => {
+    generateReceiptPdf({
+      orderNumber: record.orderNumber,
+      customerName: 'Pelanggan Kopi Nyapa',
+      tableOrLocation: record.location,
+      orderType: record.orderType,
+      dateStr: record.dateTime,
+      items: record.items.map((it) => ({
+        name: it.name,
+        specs: it.specs,
+        price: it.price,
+      })),
+      total: record.totalPrice,
+      paymentMethod: record.paymentLabel,
+      paymentStatus: 'Lunas',
+    });
+  };
+
+  const handlePrintHistoricalReceipt = (record: HistoricalRecord) => {
+    printReceipt({
+      orderNumber: record.orderNumber,
+      customerName: 'Pelanggan Kopi Nyapa',
+      tableOrLocation: record.location,
+      orderType: record.orderType,
+      dateStr: record.dateTime,
+      items: record.items.map((it) => ({
+        name: it.name,
+        specs: it.specs,
+        price: it.price,
+      })),
+      total: record.totalPrice,
+      paymentMethod: record.paymentLabel,
+      paymentStatus: 'Lunas',
+    });
+  };
 
   // Combine live orders with historical records for rich history view
   const allRecords = HISTORICAL_ORDERS;
@@ -332,17 +370,27 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               </span>
             </div>
 
-            <div className="pt-4 flex gap-2">
+            <div className="pt-4 flex flex-col sm:flex-row gap-2">
               <button
-                onClick={() => alert('PDF nota telah diunduh.')}
-                className="flex-1 py-2.5 rounded-xl border border-[#DFCBB5] bg-white hover:bg-[#EDE4D5] text-xs font-bold flex items-center justify-center gap-1.5"
+                type="button"
+                onClick={() => handleDownloadHistoricalPdf(selectedReceipt)}
+                className="flex-1 py-2.5 rounded-xl bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-sm cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-[#C79A4B]" />
                 <span>Unduh PDF</span>
               </button>
               <button
+                type="button"
+                onClick={() => handlePrintHistoricalReceipt(selectedReceipt)}
+                className="flex-1 py-2.5 rounded-xl border border-[#DFCBB5] bg-white hover:bg-[#EDE4D5] text-[#2C1E14] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#8C6222]" />
+                <span>Cetak Struk</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setSelectedReceipt(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#2C1E14] text-[#F7F1E8] text-xs font-bold"
+                className="py-2.5 px-3 rounded-xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#2C1E14] text-xs font-semibold cursor-pointer"
               >
                 Tutup Nota
               </button>

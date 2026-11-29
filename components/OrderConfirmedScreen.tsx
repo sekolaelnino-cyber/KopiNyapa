@@ -15,13 +15,16 @@ import {
   X,
   FileText,
   HelpCircle,
+  Printer,
 } from 'lucide-react';
+import { generateReceiptPdf, printReceipt } from '@/lib/receipt-pdf';
 
 interface OrderConfirmedScreenProps {
   order: Order | null;
   onOpenBaristaChat: () => void;
   onAddMoreItems: () => void;
   onRefreshOrder?: () => Promise<void> | void;
+  onSessionComplete?: () => void;
 }
 
 export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
@@ -29,8 +32,29 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
   onOpenBaristaChat,
   onAddMoreItems,
   onRefreshOrder,
+  onSessionComplete,
 }) => {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [resetCountdown, setResetCountdown] = useState(30);
+
+  // Auto-reset timer when order status is marked as 'completed' (Barang sampai / disajikan)
+  useEffect(() => {
+    if (order?.status === 'completed') {
+      const timer = setInterval(() => {
+        setResetCountdown((prev) => {
+          if (prev <= 1) {
+            clearInterval(timer);
+            if (onSessionComplete) {
+              onSessionComplete();
+            }
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [order?.status, onSessionComplete]);
 
   const handleManualRefresh = async () => {
     if (isRefreshing) return;
@@ -107,6 +131,50 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
   const subtotal = order.subtotal ?? Math.round(totalAmount / 1.1);
   const tax = order.tax ?? (totalAmount - subtotal);
 
+  const getReceiptData = () => {
+    return {
+      orderNumber: order.orderNumber.startsWith('#') ? order.orderNumber : `#${order.orderNumber}`,
+      customerName: order.customerName || 'Tamu',
+      tableOrLocation: `${order.table || 'Meja 04'} · ${order.floor || 'Area Utama'}`,
+      orderType: 'Dine-in (Diantar ke Meja)',
+      dateStr: new Date(order.createdAt || Date.now()).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      items: (order.items || []).map((it) => {
+        const name = (it as any).name || it.menuItem?.name || 'Menu Kopi Nyapa';
+        const price = (it as any).price ?? it.unitPrice ?? it.menuItem?.price ?? 0;
+        const specs = (it as any).notes || it.specialInstructions || undefined;
+        return {
+          name,
+          specs,
+          qty: it.quantity || 1,
+          price: price * (it.quantity || 1),
+        };
+      }),
+      subtotal,
+      tax,
+      deliveryFee: 0,
+      deliveryOption: 'Diantarkan ke Meja',
+      total: totalAmount,
+      paymentMethod: order.paymentMethod === 'online' ? 'QRIS Online' : 'Bayar di Kasir',
+      paymentStatus:
+        order.paymentStatus === 'paid' ? 'Lunas' : order.paymentMethod === 'online' ? 'Lunas' : 'Menunggu Kasir',
+      notes: order.notes,
+    };
+  };
+
+  const handleDownloadPdf = () => {
+    generateReceiptPdf(getReceiptData());
+  };
+
+  const handlePrintReceipt = () => {
+    printReceipt(getReceiptData());
+  };
+
   const handleCallStaff = () => {
     setStaffCalled(true);
     setTimeout(() => {
@@ -123,6 +191,55 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
 
   return (
     <div className="pt-24 md:pt-28 pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto min-h-screen text-[#2C1E14]">
+      {/* Auto-Reset / Selesai Disajikan Banner (Keamanan Sesi Meja) */}
+      {order.status === 'completed' && (
+        <div className="mb-6 p-6 rounded-3xl bg-emerald-50 border-2 border-emerald-500/50 shadow-lg text-center animate-fade-in text-[#2C1E14]">
+          <div className="w-14 h-14 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto mb-3 shadow-md">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+          <span className="text-[11px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-100 px-3.5 py-1 rounded-full border border-emerald-200">
+            Pesanan Telah Disajikan di Meja
+          </span>
+          <h2 className="font-serif font-bold text-2xl text-[#2C1E14] mt-2.5 mb-1.5">
+            Selamat Menikmati Hidangan Kopi Nyapa!
+          </h2>
+          <p className="text-xs text-[#523A2A] max-w-md mx-auto leading-relaxed mb-4">
+            Demi keamanan privasi dan kenyamanan tamu berikutnya, sesi meja ini akan diulang otomatis dalam:
+          </p>
+
+          <div className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-white border border-emerald-300 shadow-sm mb-5">
+            <Clock className="w-5 h-5 text-emerald-700 animate-pulse" />
+            <span className="font-mono font-bold text-xl text-emerald-900">
+              {resetCountdown} Detik
+            </span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-[#2C1E14] hover:bg-[#3D2B1F] text-[#F7F1E8] text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-[#C79A4B]" />
+              <span>Unduh Struk Pembayaran (PDF)</span>
+            </button>
+            {onSessionComplete && (
+              <button
+                type="button"
+                onClick={onSessionComplete}
+                className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Selesaikan &amp; Tutup Sesi Sekarang</span>
+              </button>
+            )}
+          </div>
+          <p className="text-[10px] text-[#7A6A5B] mt-3">
+            *Jika ingin memesan menu tambahan, silakan scan ulang barcode QR di meja Anda.
+          </p>
+        </div>
+      )}
+
       {/* 1. Status Banner */}
       <div className="mb-5 flex items-center justify-between px-4 py-2.5 rounded-full bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-medium text-[#2C1E14] shadow-xs">
         <div className="flex items-center gap-2.5 truncate mr-2">
@@ -159,9 +276,15 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
         <h1 className="font-serif font-bold text-2xl sm:text-4xl text-[#2C1E14] mt-2.5 mb-1">
           {order.status === 'received' ? 'Pesanan Terkirim ke Kasir' : 'Pesanan Mulai Diseduh'}
         </h1>
-        <p className="text-xs sm:text-sm text-[#7A6A5B]">
-          {order.table || 'Meja 04'} · {order.floor || 'Area Utama'}
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs sm:text-sm text-[#7A6A5B] mt-1.5">
+          <span className="text-[#8C6222] font-bold bg-[#EDE4D5] px-2.5 py-0.5 rounded-full border border-[#DFCBB5]">
+            Atas Nama: {order.customerName || 'Tamu'}
+          </span>
+          <span>·</span>
+          <span>{order.table || 'Meja 04'}</span>
+          <span>·</span>
+          <span>{order.floor || 'Area Utama'}</span>
+        </div>
       </div>
 
       {/* 3. Four-Step Stepper (Spacious on Desktop) */}
@@ -245,9 +368,7 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
                   Tunggu untuk diproses kasir...
                 </h2>
                 <p className="text-xs sm:text-sm text-[#7A6A5B] max-w-md mx-auto mt-2 leading-relaxed">
-                  {order.paymentMethod === 'cashier'
-                    ? 'Pesanan Anda telah tercatat. Silakan menuju meja kasir untuk menyelesaikan pembayaran atau tunggu staf kami. Barista akan langsung mulai menyeduh segera setelah pesanan di-accept oleh kasir.'
-                    : 'Pesanan Anda telah diterima sistem. Kasir sedang memverifikasi pesanan Anda. Halaman ini akan otomatis beralih saat pesanan mulai diseduh.'}
+                  Pesanan atas nama <strong className="text-[#2C1E14]">{order.customerName || 'Tamu'}</strong> telah tercatat di antrean barista. Jika Anda berpindah meja, Anda cukup menyebutkan nama pesanan ini saat hidangan siap diantar atau dipanggil.
                 </p>
               </div>
 
@@ -318,37 +439,69 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="space-y-3 pt-1">
-            <button
-              onClick={handleCallStaff}
-              className={`w-full py-3.5 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm ${
-                staffCalled
-                  ? 'bg-[#2C1E14] text-[#C79A4B]'
-                  : 'bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F]'
-              }`}
-            >
-              <Bell className="w-4 h-4 text-[#C79A4B]" />
-              <span>{staffCalled ? 'Staf Sedang Menuju Meja Anda' : 'Panggil Staf'}</span>
-            </button>
+            {/* Action Buttons: Panggil Staf & Tanya Barista, Struk Digital, Unduh PDF, Cetak Struk */}
+            <div className="space-y-3 pt-1">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  onClick={handleCallStaff}
+                  className={`py-3.5 px-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm ${
+                    staffCalled
+                      ? 'bg-[#2C1E14] text-[#C79A4B]'
+                      : 'bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F]'
+                  }`}
+                >
+                  <Bell className="w-4 h-4 text-[#C79A4B]" />
+                  <span className="truncate">{staffCalled ? 'Staf Menuju Meja' : 'Panggil Staf'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenBaristaChat}
+                  className="py-3.5 px-3 rounded-2xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm bg-[#3D2B1F] hover:bg-[#4E3728] text-[#F7F1E8] active:scale-95 cursor-pointer border border-[#C79A4B]/40"
+                >
+                  <Coffee className="w-4 h-4 text-[#C79A4B]" />
+                  <span className="truncate">Tanya Barista</span>
+                </button>
+              </div>
 
-            <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReceiptModal(true)}
+                  className="py-3 px-2 rounded-2xl border border-[#DFCBB5] bg-[#EDE4D5]/60 hover:bg-[#EDE4D5] text-xs sm:text-sm font-semibold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                  title="Lihat Struk Digital"
+                >
+                  <Receipt className="w-4 h-4 text-[#C79A4B] shrink-0" />
+                  <span className="truncate">Struk Digital</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="py-3 px-2 rounded-2xl border border-[#DFCBB5] bg-[#EDE4D5]/60 hover:bg-[#EDE4D5] text-xs sm:text-sm font-semibold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                  title="Unduh Struk PDF"
+                >
+                  <Download className="w-4 h-4 text-[#C79A4B] shrink-0" />
+                  <span className="truncate">Unduh PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintReceipt}
+                  className="py-3 px-2 rounded-2xl border border-[#DFCBB5] bg-[#EDE4D5]/60 hover:bg-[#EDE4D5] text-xs sm:text-sm font-semibold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+                  title="Cetak Struk Langsung"
+                >
+                  <Printer className="w-4 h-4 text-[#8C6222] shrink-0" />
+                  <span className="truncate">Cetak Struk</span>
+                </button>
+              </div>
+
               <button
-                onClick={() => setShowReceiptModal(true)}
-                className="py-3 rounded-2xl border border-[#DFCBB5] bg-[#EDE4D5]/60 hover:bg-[#EDE4D5] text-xs sm:text-sm font-semibold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Receipt className="w-4 h-4 text-[#C79A4B]" />
-                <span>Lihat Struk Digital</span>
-              </button>
-              <button
+                type="button"
                 onClick={onAddMoreItems}
-                className="py-3 rounded-2xl border border-[#DFCBB5] bg-[#EDE4D5]/60 hover:bg-[#EDE4D5] text-xs sm:text-sm font-semibold text-[#8C6222] flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-2.5 rounded-2xl border border-[#DFCBB5] bg-[#FFFDF9] hover:bg-[#EDE4D5] text-xs font-semibold text-[#8C6222] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-4 h-4" />
-                <span>Pesan Menu Lain</span>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Pesan Menu Lainnya</span>
               </button>
             </div>
-          </div>
         </div>
 
         {/* Right Column: Rincian Pesanan (Items List) (5 cols) */}
@@ -446,8 +599,8 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
             {/* Info Grid */}
             <div className="grid grid-cols-2 gap-2 py-3 border-b border-dashed border-[#DFCBB5] text-[10px] text-[#523A2A]">
               <div>
-                <span className="text-[#8C7662] block">WAKTU PESANAN:</span>
-                <span className="font-bold">Hari ini, 10:08 WIB</span>
+                <span className="text-[#8C7662] block">ATAS NAMA:</span>
+                <span className="font-bold text-[#2C1E14]">{order.customerName || 'Tamu'}</span>
               </div>
               <div>
                 <span className="text-[#8C7662] block">NOMOR MEJA:</span>
@@ -455,7 +608,7 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
               </div>
               <div>
                 <span className="text-[#8C7662] block">PENYEDU:</span>
-                <span className="font-bold">Barista Ari</span>
+                <span className="font-bold">{order.baristaName || 'Barista Ari'}</span>
               </div>
               <div>
                 <span className="text-[#8C7662] block">METODE BAYAR:</span>
@@ -506,24 +659,37 @@ export const OrderConfirmedScreen: React.FC<OrderConfirmedScreenProps> = ({
               </p>
             </div>
 
-            {/* Download & Reorder Buttons matching Screen 9 */}
-            <div className="flex gap-2">
+            {/* Action Buttons: Unduh PDF, Cetak Struk, Pesan Ulang */}
+            <div className="space-y-2 pt-1">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="py-2.5 rounded-xl bg-[#2C1E14] hover:bg-[#3D2B1F] text-[#F7F1E8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-sm active:scale-95 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#C79A4B]" />
+                  <span>Unduh PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintReceipt}
+                  className="py-2.5 rounded-xl border border-[#DFCBB5] bg-white hover:bg-[#EDE4D5] text-xs font-bold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#8C6222]" />
+                  <span>Cetak Struk</span>
+                </button>
+              </div>
+
               <button
-                onClick={() => alert('Struk digital Kopi Nyapa berhasil diunduh dalam format PDF.')}
-                className="flex-1 py-2.5 rounded-xl border border-[#DFCBB5] bg-white hover:bg-[#EDE4D5] text-xs font-bold text-[#2C1E14] flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5 text-[#C79A4B]" />
-                <span>Unduh PDF</span>
-              </button>
-              <button
+                type="button"
                 onClick={() => {
                   setShowReceiptModal(false);
                   onAddMoreItems();
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-2 rounded-xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#2C1E14] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Pesan Ulang</span>
+                <RotateCcw className="w-3.5 h-3.5 text-[#8C6222]" />
+                <span>Pesan Menu Lainnya</span>
               </button>
             </div>
           </div>

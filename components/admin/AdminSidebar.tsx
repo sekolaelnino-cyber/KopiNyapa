@@ -1,21 +1,25 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   ReceiptText,
+  MessageSquare,
   Coffee,
   Armchair,
   BarChart3,
   Settings,
   LogOut,
+  Loader2,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 const NAV_ITEMS = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/pesanan', label: 'Pesanan', icon: ReceiptText },
+  { href: '/admin/chat', label: 'Chat Barista', icon: MessageSquare },
   { href: '/admin/menu', label: 'Menu', icon: Coffee },
   { href: '/admin/meja', label: 'Meja', icon: Armchair },
   { href: '/admin/laporan', label: 'Laporan', icon: BarChart3 },
@@ -25,11 +29,21 @@ const NAV_ITEMS = [
 export function AdminSidebar({ staffName = 'Barista Arya' }: { staffName?: string }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+
+  // Reset pending state when pathname updates
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname]);
 
   const handleLogout = async () => {
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      if (process.env.NEXT_PUBLIC_DATABASE_PROVIDER === 'mysql') {
+        await fetch('/api/staff/logout', { method: 'POST' });
+      } else {
+        const supabase = createClient();
+        await supabase.auth.signOut();
+      }
     } catch {
       // ignore
     }
@@ -67,12 +81,17 @@ export function AdminSidebar({ staffName = 'Barista Arya' }: { staffName?: strin
           const isActive =
             pathname === item.href ||
             (item.href !== '/admin' && pathname.startsWith(item.href));
+          const isPending = pendingHref === item.href && !isActive;
           const Icon = item.icon;
 
           return (
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
+              onClick={() => {
+                if (!isActive) setPendingHref(item.href);
+              }}
               className={`flex items-center gap-3.5 px-4 py-3 rounded-2xl text-sm font-medium transition-all group ${
                 isActive
                   ? 'bg-[#C79A4B] text-[#2C1E14] shadow-md font-bold'
@@ -89,6 +108,9 @@ export function AdminSidebar({ staffName = 'Barista Arya' }: { staffName?: strin
               <span className="tracking-wide">{item.label}</span>
               {isActive && (
                 <span className="ml-auto w-2 h-2 rounded-full bg-[#2C1E14]"></span>
+              )}
+              {isPending && (
+                <Loader2 className="ml-auto w-3.5 h-3.5 text-[#C79A4B] animate-spin" />
               )}
             </Link>
           );

@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pratinjau Diagram Resmi Laporan PjBL (Hitam Putih) — Kopi Nya'pa</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f5f5f5; color: #000000; margin: 0; padding: 24px; }
+    .container { max-width: 1400px; margin: 0 auto; }
+    .header { background: #000000; color: white; padding: 24px 32px; border-radius: 8px; margin-bottom: 24px; }
+    .header h1 { margin: 0 0 8px 0; font-size: 24px; }
+    .header p { margin: 0; font-size: 14px; opacity: 0.9; }
+    .card { background: white; border-radius: 8px; padding: 24px; margin-bottom: 32px; border: 1px solid #000000; }
+    .card-title { font-size: 18px; font-weight: bold; color: #000000; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000000; padding-bottom: 8px; }
+    .btn { background: #000000; color: white; text-decoration: none; padding: 8px 16px; border-radius: 4px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #000000; }
+    .btn:hover { background: #333333; }
+    .btn-secondary { background: #ffffff; color: #000000; border: 1px solid #000000; }
+    .btn-secondary:hover { background: #f0f0f0; }
+    .svg-container { overflow-x: auto; background: #ffffff; border: 1px solid #cccccc; border-radius: 4px; padding: 16px; text-align: center; }
+    .svg-container svg { max-width: 100%; height: auto; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #000000; padding-bottom: 8px; }
+    .tab-btn { background: none; border: 1px solid transparent; padding: 10px 18px; font-size: 14px; font-weight: 600; color: #555555; cursor: pointer; border-radius: 4px; }
+    .tab-btn.active { background: #000000; color: #ffffff; }
+    .diagram-panel { display: none; }
+    .diagram-panel.active { display: block; }
+    .info-box { background: #ffffff; border: 1px solid #000000; border-left: 6px solid #000000; padding: 14px 18px; border-radius: 4px; margin-bottom: 20px; font-size: 14px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Diagram Resmi Laporan PjBL (Standar Cetak Hitam Putih / Monokrom)</h1>
+      <p>Sistem Kasir dan Pemesanan Kedai Kopi Nya'pa — SMK Negeri 4 Kota Malang</p>
+    </div>
+
+    <div class="info-box">
+      <strong>Format Monokrom Hitam Putih Sesuai Standar Laporan Akademik:</strong>
+      <p style="margin: 6px 0 0 0;">
+        Semua diagram telah disesuaikan ke format <strong>Hitam Putih (Monokrom)</strong> sehingga saat laporan Word dicetak pada kertas HVS atau difotokopi, gambar tetap sangat tajam, bersih, memiliki kontras tinggi, dan tidak buram/abu-abu pudar.
+      </p>
+    </div>
+
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab(0)">1. ERD (Crow's Foot 3NF)</button>
+        <button class="tab-btn" onclick="switchTab(1)">2. Activity: Pemesanan QR</button>
+        <button class="tab-btn" onclick="switchTab(2)">3. Activity: Barista & KDS</button>
+        <button class="tab-btn" onclick="switchTab(3)">4. Activity: Admin Dashboard</button>
+      </div>
+
+      <!-- PANEL 1: ERD -->
+      <div class="diagram-panel active" id="panel-0">
+        <div class="card-title">
+          <span>Entity Relationship Diagram (ERD) — Crow's Foot 3NF (Hitam Putih)</span>
+          <div>
+            <a href="erd_kopi_nyapa.svg" download class="btn">Unduh SVG</a>
+            <a href="erd_kopi_nyapa.drawio" download class="btn btn-secondary">Unduh .drawio</a>
+          </div>
+        </div>
+        <div class="svg-container">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 920" width="1600" height="920" style="background-color:#ffffff; font-family:'Segoe UI', Helvetica, Arial, sans-serif;">
+  <defs>
+    <!-- Arrow Markers (Hitam Pekat) -->
+    <marker id="crow-many" markerWidth="14" markerHeight="14" refX="10" refY="7" orient="auto">
+      <path d="M 0 2 L 10 7 L 0 12 M 10 2 L 10 12" fill="none" stroke="#000000" stroke-width="1.8" />
+    </marker>
+    <marker id="mand-one" markerWidth="14" markerHeight="14" refX="4" refY="7" orient="auto">
+      <path d="M 4 2 L 4 12 M 8 2 L 8 12" fill="none" stroke="#000000" stroke-width="1.8" />
+    </marker>
+    <marker id="zero-one" markerWidth="14" markerHeight="14" refX="4" refY="7" orient="auto">
+      <circle cx="4" cy="7" r="3.5" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+      <path d="M 9 2 L 9 12" fill="none" stroke="#000000" stroke-width="1.8" />
+    </marker>
+  </defs>
+
+  <!-- Title Banner (Hitam Putih) -->
+  <g transform="translate(50, 20)">
+    <rect width="720" height="70" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="20" y="32" font-size="16" font-weight="bold" fill="#000000">ENTITY RELATIONSHIP DIAGRAM (ERD) — KOPI NYA'PA</text>
+    <text x="20" y="52" font-size="12" fill="#333333">Model Relasional Crow's Foot Notation (Normalisasi Bentuk Ketiga / 3NF)</text>
+    <text x="20" y="66" font-size="10" font-style="italic" fill="#555555">SMK Negeri 4 Malang — Program Keahlian Rekayasa Perangkat Lunak (RPL)</text>
+  </g>
+
+  <!-- Legend Box (Hitam Putih) -->
+  <g transform="translate(1180, 20)">
+    <rect width="370" height="80" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="16" y="24" font-size="12" font-weight="bold" fill="#000000">LEGENDA NOTASI CROW'S FOOT (HITAM PUTIH):</text>
+    <text x="16" y="42" font-size="11" fill="#000000"><tspan font-weight="bold">||</tspan> : Mandatory One (1)   |   <tspan font-weight="bold">|{</tspan> : One to Many (1..N)</text>
+    <text x="16" y="58" font-size="11" fill="#000000"><tspan font-weight="bold">O|</tspan> : Zero or One (0..1)  |   <tspan font-weight="bold">O{</tspan> : Zero to Many (0..N)</text>
+    <text x="16" y="73" font-size="11" fill="#000000"><tspan font-weight="bold">[PK]</tspan> Primary Key  |  <tspan font-weight="bold">[FK]</tspan> Foreign Key  |  <tspan font-weight="bold">[UK]</tspan> Unique</text>
+  </g>
+  <g>
+    <path d="M 340 220 L 440 220" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="310" y="200" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="390" y="214" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">ditempati oleh (1 : 0..N)</text>
+  </g>
+  <g>
+    <path d="M 760 220 L 860 220" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="730" y="200" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="810" y="214" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">memiliki rincian (1 : 1..N)</text>
+  </g>
+  <g>
+    <path d="M 1250 220 L 1160 220" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="1125" y="200" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="1205" y="214" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">dipesan pada (1 : 0..N)</text>
+  </g>
+  <g>
+    <path d="M 1400 470 L 1400 404" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="1320" y="427" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="1400" y="441" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">mengelompokkan (1 : 0..N)</text>
+  </g>
+  <g>
+    <path d="M 600 630 L 600 572" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="520" y="591" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="600" y="605" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">diproses barista (0..1 : 0..N)</text>
+  </g>
+  <g>
+    <path d="M 340 520 L 440 360" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="310" y="420" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="390" y="434" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">diterapkan pada (0..1 : 0..N)</text>
+  </g>
+  <g>
+    <path d="M 760 450 L 860 550" stroke="#000000" stroke-width="1.8" fill="none" marker-start="url(#mand-one)" marker-end="url(#crow-many)" />
+    <rect x="730" y="480" width="160" height="20" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="810" y="494" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">memiliki obrolan (1 : 0..N)</text>
+  </g>
+  <!-- Entity TABLES (Meja Kedai) -->
+  <g transform="translate(50, 120)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="290" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="145" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">TABLES (Meja Kedai)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="290" height="204" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="278" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="56" x2="290" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">table_number</text>
+    <text x="278" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(20)</text>
+    <line x1="0" y1="80" x2="290" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">floor</text>
+    <text x="278" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="104" x2="290" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">area</text>
+    <text x="278" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="128" x2="290" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">capacity</text>
+    <text x="278" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="152" x2="290" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">qr_code_url</text>
+    <text x="278" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="176" x2="290" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">status</text>
+    <text x="278" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="200" x2="290" y2="200" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="200" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="216" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="216" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">created_at</text>
+    <text x="278" y="216" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="224" x2="290" y2="224" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity ORDERS (Transaksi Pesanan) -->
+  <g transform="translate(440, 120)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="320" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="160" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">ORDERS (Transaksi Pesanan)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="320" height="420" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="308" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="56" x2="320" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[UK]</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">order_number</text>
+    <text x="308" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="80" x2="320" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">session_id</text>
+    <text x="308" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="104" x2="320" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">table_id</text>
+    <text x="308" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="128" x2="320" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">promo_id</text>
+    <text x="308" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="152" x2="320" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">staff_id</text>
+    <text x="308" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="176" x2="320" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">customer_name</text>
+    <text x="308" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="200" x2="320" y2="200" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="200" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="216" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="216" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">subtotal</text>
+    <text x="308" y="216" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="224" x2="320" y2="224" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="224" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="240" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="240" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">discount</text>
+    <text x="308" y="240" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="248" x2="320" y2="248" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="248" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="264" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="264" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">tax</text>
+    <text x="308" y="264" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="272" x2="320" y2="272" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="272" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="288" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="288" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">total_amount</text>
+    <text x="308" y="288" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="296" x2="320" y2="296" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="296" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="312" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="312" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">payment_method</text>
+    <text x="308" y="312" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="320" x2="320" y2="320" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="320" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="336" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="336" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">payment_status</text>
+    <text x="308" y="336" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="344" x2="320" y2="344" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="344" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="360" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="360" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">status</text>
+    <text x="308" y="360" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="368" x2="320" y2="368" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="368" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="384" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="384" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">notes</text>
+    <text x="308" y="384" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TEXT</text>
+    <line x1="0" y1="392" x2="320" y2="392" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="392" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="408" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="408" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">created_at</text>
+    <text x="308" y="408" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="416" x2="320" y2="416" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="416" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="432" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="432" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">completed_at</text>
+    <text x="308" y="432" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="440" x2="320" y2="440" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity ORDER_ITEMS (Detail Pesanan / 3NF) -->
+  <g transform="translate(860, 120)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="300" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="150" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">ORDER_ITEMS (Detail Pesanan / 3NF)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="300" height="276" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="288" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="56" x2="300" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">order_id</text>
+    <text x="288" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="80" x2="300" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">menu_item_id</text>
+    <text x="288" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="104" x2="300" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">quantity</text>
+    <text x="288" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="128" x2="300" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">unit_price</text>
+    <text x="288" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="152" x2="300" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">item_total</text>
+    <text x="288" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="176" x2="300" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">size</text>
+    <text x="288" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="200" x2="300" y2="200" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="200" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="216" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="216" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">sugar_level</text>
+    <text x="288" y="216" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="224" x2="300" y2="224" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="224" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="240" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="240" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">ice_level</text>
+    <text x="288" y="240" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="248" x2="300" y2="248" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="248" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="264" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="264" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">milk_type</text>
+    <text x="288" y="264" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="272" x2="300" y2="272" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="272" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="288" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="288" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">special_notes</text>
+    <text x="288" y="288" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TEXT</text>
+    <line x1="0" y1="296" x2="300" y2="296" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity MENU_ITEMS (Katalog Hidangan) -->
+  <g transform="translate(1250, 120)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="300" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="150" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">MENU_ITEMS (Katalog Hidangan)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="300" height="252" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="288" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="56" x2="300" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">category_id</text>
+    <text x="288" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="80" x2="300" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">name</text>
+    <text x="288" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="104" x2="300" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">price</text>
+    <text x="288" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="128" x2="300" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">image_url</text>
+    <text x="288" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="152" x2="300" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">description</text>
+    <text x="288" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TEXT</text>
+    <line x1="0" y1="176" x2="300" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">temperature</text>
+    <text x="288" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="200" x2="300" y2="200" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="200" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="216" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="216" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">is_best_seller</text>
+    <text x="288" y="216" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">BOOLEAN</text>
+    <line x1="0" y1="224" x2="300" y2="224" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="224" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="240" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="240" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">is_available</text>
+    <text x="288" y="240" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">BOOLEAN</text>
+    <line x1="0" y1="248" x2="300" y2="248" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="248" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="264" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="264" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">created_at</text>
+    <text x="288" y="264" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="272" x2="300" y2="272" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity CATEGORIES (Kategori Menu) -->
+  <g transform="translate(1250, 470)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="300" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="150" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">CATEGORIES (Kategori Menu)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="300" height="132" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="288" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="56" x2="300" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">name</text>
+    <text x="288" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="80" x2="300" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">description</text>
+    <text x="288" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TEXT</text>
+    <line x1="0" y1="104" x2="300" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">display_order</text>
+    <text x="288" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="128" x2="300" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">created_at</text>
+    <text x="288" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="152" x2="300" y2="152" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity STAFF (Pengguna Internal / Hak Akses) -->
+  <g transform="translate(440, 630)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="320" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="160" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">STAFF (Pengguna Internal / Hak Akses)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="320" height="180" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="308" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="56" x2="320" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">name</text>
+    <text x="308" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="80" x2="320" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[UK]</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">email</text>
+    <text x="308" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="104" x2="320" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">password_hash</text>
+    <text x="308" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(255)</text>
+    <line x1="0" y1="128" x2="320" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">role</text>
+    <text x="308" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="152" x2="320" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="320" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">phone</text>
+    <text x="308" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(20)</text>
+    <line x1="0" y1="176" x2="320" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="320" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">created_at</text>
+    <text x="308" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="200" x2="320" y2="200" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity PROMOS (Voucher Diskon Kedai) -->
+  <g transform="translate(50, 430)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="290" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="145" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">PROMOS (Voucher Diskon Kedai)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="290" height="180" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="278" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="56" x2="290" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[UK]</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">code</text>
+    <text x="278" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(50)</text>
+    <line x1="0" y1="80" x2="290" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">discount_type</text>
+    <text x="278" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="104" x2="290" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">discount_amount</text>
+    <text x="278" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="128" x2="290" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">min_order</text>
+    <text x="278" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">INT</text>
+    <line x1="0" y1="152" x2="290" y2="152" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="152" width="290" height="24" fill="#f9f9f9" />
+    <text x="12" y="168" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="168" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">is_active</text>
+    <text x="278" y="168" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">BOOLEAN</text>
+    <line x1="0" y1="176" x2="290" y2="176" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="176" width="290" height="24" fill="#ffffff" />
+    <text x="12" y="192" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="192" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">valid_until</text>
+    <text x="278" y="192" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="200" x2="290" y2="200" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+  <!-- Entity CHAT_MESSAGES (Tanya Barista Live) -->
+  <g transform="translate(860, 500)">
+    <!-- Header (Hitam Solid Teks Putih) -->
+    <rect width="300" height="32" rx="0" fill="#000000" stroke="#000000" stroke-width="1.8" />
+    <text x="150" y="21" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">CHAT_MESSAGES (Tanya Barista Live)</text>
+    
+    <!-- Body Table (Putih Bersih Garis Hitam) -->
+    <rect y="32" width="300" height="132" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect y="32" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="48" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[PK]</text>
+    <text x="44" y="48" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">id</text>
+    <text x="288" y="48" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="56" x2="300" y2="56" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="56" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="72" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">[FK]</text>
+    <text x="44" y="72" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">order_id</text>
+    <text x="288" y="72" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">VARCHAR(100)</text>
+    <line x1="0" y1="80" x2="300" y2="80" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="80" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="96" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="96" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">sender</text>
+    <text x="288" y="96" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">ENUM</text>
+    <line x1="0" y1="104" x2="300" y2="104" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="104" width="300" height="24" fill="#f9f9f9" />
+    <text x="12" y="120" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="120" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">message</text>
+    <text x="288" y="120" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TEXT</text>
+    <line x1="0" y1="128" x2="300" y2="128" stroke="#e0e0e0" stroke-width="1" />
+    <rect y="128" width="300" height="24" fill="#ffffff" />
+    <text x="12" y="144" font-size="10" font-weight="bold" font-family="'Courier New', monospace" fill="#666666">&nbsp;&nbsp;&nbsp;&nbsp;</text>
+    <text x="44" y="144" font-size="11" font-weight="bold" font-family="'Courier New', monospace" fill="#000000">sent_at</text>
+    <text x="288" y="144" font-size="11" font-style="italic" font-family="'Courier New', monospace" fill="#333333" text-anchor="end">TIMESTAMP</text>
+    <line x1="0" y1="152" x2="300" y2="152" stroke="#e0e0e0" stroke-width="1" />
+  </g>
+</svg>
+        </div>
+      </div>
+
+      <!-- PANEL 2: Activity Pemesanan -->
+      <div class="diagram-panel" id="panel-1">
+        <div class="card-title">
+          <span>Activity Diagram 1: Pemesanan Mandiri & Pembayaran Pelanggan (Hitam Putih)</span>
+          <div>
+            <a href="activity_pemesanan_pelanggan.svg" download class="btn">Unduh SVG</a>
+            <a href="activity_pemesanan_pelanggan.drawio" download class="btn btn-secondary">Unduh .drawio</a>
+          </div>
+        </div>
+        <div class="svg-container">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1450" width="1100" height="1450" style="background-color:#ffffff; font-family:'Segoe UI', Helvetica, Arial, sans-serif;">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#000000" />
+    </marker>
+  </defs>
+
+  <!-- Title Banner (Hitam Putih) -->
+  <g transform="translate(40, 20)">
+    <rect width="1020" height="55" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="24" y="28" font-size="15" font-weight="bold" fill="#000000">ACTIVITY DIAGRAM 1: ALUR PEMESANAN MANDIRI & PEMBAYARAN PELANGGAN (QR MEJA)</text>
+    <text x="24" y="46" font-size="11" fill="#333333">Sistem Pemesanan Dine-in Kedai Kopi Nya'pa Berbasis Next.js & Supabase Realtime</text>
+  </g>
+
+  <!-- Swimlanes -->
+  <g id="swimlanes">
+    <rect x="40" y="95" width="330" height="1310" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="40" y="95" width="330" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="205" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Pelanggan (Customer di Meja)</text>
+    <rect x="370" y="95" width="370" height="1310" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="370" y="95" width="370" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="555" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Sistem Kopi Nya'pa (Web App & Backend)</text>
+    <rect x="740" y="95" width="320" height="1310" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="740" y="95" width="320" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="900" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Payment Gateway (Midtrans) / Kasir</text>
+  </g>
+
+  <!-- Edges (Transitions Hitam Tegas) -->
+  <g id="edges">
+    <path d="M 205 178 L 205 210" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 305 235 L 455 235" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 260 L 555 290" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 340 L 555 370" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="510" y="346" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="555" y="359" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Tidak]</text>
+    <path d="M 455 395 L 390 395 L 390 235 L 305 235" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 580 315 L 670 315 L 670 475 L 655 475" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="625" y="386" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="670" y="399" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Valid]</text>
+    <path d="M 455 475 L 315 475" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 505 L 205 535" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 590 L 205 620" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 665 L 205 695" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 230 720 L 350 720 L 350 795 L 455 795" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="305" y="748.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="350" y="761.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[QRIS Online]</text>
+    <path d="M 655 795 L 800 795" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 820 L 900 835 L 205 835 L 205 850" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 315 875 L 800 875" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 800 875 L 655 875" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 900 L 555 1105" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 180 720 L 80 720 L 80 975 L 455 975" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="35" y="838.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="80" y="851.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Kasir Tunai]</text>
+    <path d="M 455 975 L 315 975" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 315 975 L 800 975" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 1000 L 900 1052 L 655 1052" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 1075 L 555 1105" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 1145 L 555 1175" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 1225 L 555 1255" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 455 1280 L 310 1280" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 1305 L 205 1345" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Nodes -->
+  <g id="nodes">
+    <circle cx="205" cy="164" r="14" fill="#000000" />
+    <rect x="105" y="210" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="228" font-size="11" fill="#000000" text-anchor="middle">Pindai QR Code di Meja Kafe</text>
+    <text x="205" y="242" font-size="11" fill="#000000" text-anchor="middle">menggunakan Smartphone</text>
+    <rect x="455" y="210" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="228" font-size="11" fill="#000000" text-anchor="middle">Validasi Parameter Meja</text>
+    <text x="555" y="242" font-size="11" fill="#000000" text-anchor="middle">(Cek URL table_id & nomor meja)</text>
+    <polygon points="555,290 580,315 555,340 530,315" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="319" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Valid?</text>
+    <rect x="455" y="370" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="388" font-size="11" fill="#000000" text-anchor="middle">Tampilkan Layar Panduan</text>
+    <text x="555" y="402" font-size="11" fill="#000000" text-anchor="middle">"Silahkan Pindai QR di Meja Anda"</text>
+    <rect x="455" y="450" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="468" font-size="11" fill="#000000" text-anchor="middle">Kunci Sesi Meja & Tampilkan</text>
+    <text x="555" y="482" font-size="11" fill="#000000" text-anchor="middle">Katalog Menu (MenuScreen)</text>
+    <rect x="95" y="450" width="220" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="470.5" font-size="11" fill="#000000" text-anchor="middle">Pilih Menu, Atur Varian</text>
+    <text x="205" y="484.5" font-size="11" fill="#000000" text-anchor="middle">(Gula, Es, Ukuran) & Tambah Keranjang</text>
+    <rect x="95" y="535" width="220" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="555.5" font-size="11" fill="#000000" text-anchor="middle">Review Keranjang, Isi Nama Pemesan</text>
+    <text x="205" y="569.5" font-size="11" fill="#000000" text-anchor="middle">& Masukkan Kupon Promo (Opsional)</text>
+    <rect x="110" y="620" width="190" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="635.5" font-size="11" fill="#000000" text-anchor="middle">Tekan Tombol</text>
+    <text x="205" y="649.5" font-size="11" fill="#000000" text-anchor="middle">"Lanjut ke Pembayaran"</text>
+    <polygon points="205,695 230,720 205,745 180,720" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="724" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Metode?</text>
+    <rect x="455" y="770" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="788" font-size="11" fill="#000000" text-anchor="middle">Inisialisasi Transaksi ke API</text>
+    <text x="555" y="802" font-size="11" fill="#000000" text-anchor="middle">Midtrans Snap & Buat Token</text>
+    <rect x="800" y="770" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="788" font-size="11" fill="#000000" text-anchor="middle">Midtrans Render Pop-up</text>
+    <text x="900" y="802" font-size="11" fill="#000000" text-anchor="middle">QRIS / GoPay / ShopeePay</text>
+    <rect x="95" y="850" width="220" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="868" font-size="11" fill="#000000" text-anchor="middle">Pindai QRIS via Mobile Banking /</text>
+    <text x="205" y="882" font-size="11" fill="#000000" text-anchor="middle">E-Wallet & Konfirmasi Bayar</text>
+    <rect x="800" y="850" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="868" font-size="11" fill="#000000" text-anchor="middle">Kirim Notifikasi Webhook</text>
+    <text x="900" y="882" font-size="11" fill="#000000" text-anchor="middle">Status "settlement" (Lunas)</text>
+    <rect x="455" y="850" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="868" font-size="11" fill="#000000" text-anchor="middle">Update Status Pembayaran</text>
+    <text x="555" y="882" font-size="11" fill="#000000" text-anchor="middle">menjadi "paid" di Database</text>
+    <rect x="455" y="950" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="968" font-size="11" fill="#000000" text-anchor="middle">Simpan Pesanan dengan Status</text>
+    <text x="555" y="982" font-size="11" fill="#000000" text-anchor="middle">Pembayaran "pending"</text>
+    <rect x="95" y="950" width="220" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="968" font-size="11" fill="#000000" text-anchor="middle">Menuju Meja Kasir, Sebutkan</text>
+    <text x="205" y="982" font-size="11" fill="#000000" text-anchor="middle">Nomor Pesanan & Bayar Tunai</text>
+    <rect x="800" y="950" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="968" font-size="11" fill="#000000" text-anchor="middle">Kasir Terima Pembayaran &</text>
+    <text x="900" y="982" font-size="11" fill="#000000" text-anchor="middle">Tekan "Konfirmasi Bayar" di POS</text>
+    <rect x="455" y="1030" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="1045.5" font-size="11" fill="#000000" text-anchor="middle">Update Status Pembayaran</text>
+    <text x="555" y="1059.5" font-size="11" fill="#000000" text-anchor="middle">menjadi "paid"</text>
+    <polygon points="555,1105 575,1125 555,1145 535,1125" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <rect x="455" y="1175" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="1193" font-size="11" fill="#000000" text-anchor="middle">Kirim Event Realtime Pesanan Baru</text>
+    <text x="555" y="1207" font-size="11" fill="#000000" text-anchor="middle">ke Kitchen Display Barista (KDS)</text>
+    <rect x="455" y="1255" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="1273" font-size="11" fill="#000000" text-anchor="middle">Alihkan Layar Smartphone ke</text>
+    <text x="555" y="1287" font-size="11" fill="#000000" text-anchor="middle">Pelacak Seduh (Brew Tracker)</text>
+    <rect x="100" y="1255" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="1273" font-size="11" fill="#000000" text-anchor="middle">Pantau Tahapan Seduh Realtime</text>
+    <text x="205" y="1287" font-size="11" fill="#000000" text-anchor="middle">& Estimasi Waktu Penyajian</text>
+    <circle cx="205" cy="1359" r="14" fill="#ffffff" stroke="#000000" stroke-width="2" />
+    <circle cx="205" cy="1359" r="8" fill="#000000" />
+  </g>
+</svg>
+        </div>
+      </div>
+
+      <!-- PANEL 3: Activity Barista -->
+      <div class="diagram-panel" id="panel-2">
+        <div class="card-title">
+          <span>Activity Diagram 2: Pemrosesan & Penyajian Pesanan Barista (Hitam Putih)</span>
+          <div>
+            <a href="activity_pemrosesan_barista.svg" download class="btn">Unduh SVG</a>
+            <a href="activity_pemrosesan_barista.drawio" download class="btn btn-secondary">Unduh .drawio</a>
+          </div>
+        </div>
+        <div class="svg-container">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1420" width="1100" height="1420" style="background-color:#ffffff; font-family:'Segoe UI', Helvetica, Arial, sans-serif;">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#000000" />
+    </marker>
+  </defs>
+
+  <!-- Title Banner (Hitam Putih) -->
+  <g transform="translate(40, 20)">
+    <rect width="1020" height="55" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="24" y="28" font-size="15" font-weight="bold" fill="#000000">ACTIVITY DIAGRAM 2: ALUR PEMROSESAN & PENYAJIAN PESANAN (KASIR & BARISTA)</text>
+    <text x="24" y="46" font-size="11" fill="#333333">Sinkronisasi Kitchen Display System (KDS) & Otomatisasi Reset Sesi Meja Kedai Kopi Nya'pa</text>
+  </g>
+
+  <!-- Swimlanes -->
+  <g id="swimlanes">
+    <rect x="40" y="95" width="350" height="1280" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="40" y="95" width="350" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="215" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Sistem Kopi Nya'pa (Realtime KDS & POS)</text>
+    <rect x="390" y="95" width="340" height="1280" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="390" y="95" width="340" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="560" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Barista / Kasir (Kitchen Staff)</text>
+    <rect x="730" y="95" width="330" height="1280" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="730" y="95" width="330" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="895" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Pelanggan (Customer di Meja)</text>
+  </g>
+
+  <!-- Edges (Transitions Hitam Tegas) -->
+  <g id="edges">
+    <path d="M 215 178 L 215 210" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 215 260 L 215 290" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 320 315 L 455 315" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 560 340 L 560 370" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 455 395 L 350 395 L 350 475 L 320 475" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 320 475 L 790 475" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 895 500 L 895 555 L 665 555" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 560 580 L 560 610" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 455 635 L 350 635 L 350 715 L 320 715" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 320 715 L 790 715" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 895 740 L 895 795 L 665 795" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 665 795 L 790 795" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 895 825 L 895 880 L 665 880" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 455 880 L 350 880 L 350 960 L 325 960" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 325 960 L 790 960" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 895 990 L 895 1025" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 870 1050 L 845 1050 L 845 1110" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="812.5" y="1041" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="857.5" y="1054" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Manual]</text>
+    <path d="M 920 1050 L 1000 1050 L 1000 1110" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="915" y="1041" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="960" y="1054" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Auto 30s]</text>
+    <path d="M 845 1155 L 845 1205 L 325 1205" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 1000 1155 L 1000 1205 L 325 1205" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 215 1230 L 215 1275 L 770 1275" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 895 1300 L 895 1330" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Nodes -->
+  <g id="nodes">
+    <circle cx="215" cy="164" r="14" fill="#000000" />
+    <rect x="110" y="210" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="228" font-size="11" fill="#000000" text-anchor="middle">Terima Event Realtime Pesanan Lunas</text>
+    <text x="215" y="242" font-size="11" fill="#000000" text-anchor="middle">& Bunyikan Audio Notifikasi Antrean</text>
+    <rect x="110" y="290" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="308" font-size="11" fill="#000000" text-anchor="middle">Render Kartu Tiket Pesanan di Kolom</text>
+    <text x="215" y="322" font-size="11" fill="#000000" text-anchor="middle">"Antrean Masuk" Antarmuka KDS</text>
+    <rect x="455" y="290" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="308" font-size="11" fill="#000000" text-anchor="middle">Periksa Rincian Pesanan</text>
+    <text x="560" y="322" font-size="11" fill="#000000" text-anchor="middle">(Item Menu, Suhu, Sugar/Ice, Meja)</text>
+    <rect x="455" y="370" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="388" font-size="11" fill="#000000" text-anchor="middle">Tekan Tombol "Mulai Meracik"</text>
+    <text x="560" y="402" font-size="11" fill="#000000" text-anchor="middle">pada Kartu Antrean KDS</text>
+    <rect x="110" y="450" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="468" font-size="11" fill="#000000" text-anchor="middle">Update Status "preparing" di DB</text>
+    <text x="215" y="482" font-size="11" fill="#000000" text-anchor="middle">& Siarkan Broadcast Realtime</text>
+    <rect x="790" y="450" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="468" font-size="11" fill="#000000" text-anchor="middle">Layar Smartphone Menampilkan</text>
+    <text x="895" y="482" font-size="11" fill="#000000" text-anchor="middle">Animasi "Pesanan Sedang Diseduh"</text>
+    <rect x="455" y="530" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="548" font-size="11" fill="#000000" text-anchor="middle">Meracik Minuman & Menyiapkan</text>
+    <text x="560" y="562" font-size="11" fill="#000000" text-anchor="middle">Hidangan Sesuai Resep Standar</text>
+    <rect x="455" y="610" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="628" font-size="11" fill="#000000" text-anchor="middle">Tekan Tombol "Pesanan Siap"</text>
+    <text x="560" y="642" font-size="11" fill="#000000" text-anchor="middle">setelah Hidangan Lengkap di Nampan</text>
+    <rect x="110" y="690" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="708" font-size="11" fill="#000000" text-anchor="middle">Update Status "ready" di DB</text>
+    <text x="215" y="722" font-size="11" fill="#000000" text-anchor="middle">& Picu Alert Notifikasi Siap Diantar</text>
+    <rect x="790" y="690" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="708" font-size="11" fill="#000000" text-anchor="middle">Layar Pelanggan Menampilkan Notifikasi</text>
+    <text x="895" y="722" font-size="11" fill="#000000" text-anchor="middle">"Pesanan Siap Diantarkan ke Meja"</text>
+    <rect x="455" y="770" width="210" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="790.5" font-size="11" fill="#000000" text-anchor="middle">Antarkan Nampan Hidangan Langsung</text>
+    <text x="560" y="804.5" font-size="11" fill="#000000" text-anchor="middle">ke Nomor Meja Pelanggan (Layanan Meja)</text>
+    <rect x="790" y="770" width="210" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="790.5" font-size="11" fill="#000000" text-anchor="middle">Menerima Hidangan di Meja</text>
+    <text x="895" y="804.5" font-size="11" fill="#000000" text-anchor="middle">& Menikmati Pesanan</text>
+    <rect x="455" y="855" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="560" y="873" font-size="11" fill="#000000" text-anchor="middle">Tekan Tombol "Selesaikan Pesanan"</text>
+    <text x="560" y="887" font-size="11" fill="#000000" text-anchor="middle">pada Antarmuka KDS</text>
+    <rect x="105" y="935" width="220" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="955.5" font-size="11" fill="#000000" text-anchor="middle">Update Status "completed", Catat</text>
+    <text x="215" y="969.5" font-size="11" fill="#000000" text-anchor="middle">Timestamp Selesai & Mulai Timer Reset 30s</text>
+    <rect x="790" y="935" width="210" height="55" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="955.5" font-size="11" fill="#000000" text-anchor="middle">Tampilkan Banner "Pesanan Selesai",</text>
+    <text x="895" y="969.5" font-size="11" fill="#000000" text-anchor="middle">Tombol Unduh Struk PDF & Timer Sesi</text>
+    <polygon points="895,1025 920,1050 895,1075 870,1050" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="1054" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Aksi?</text>
+    <rect x="750" y="1110" width="190" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="845" y="1125.5" font-size="11" fill="#000000" text-anchor="middle">Tekan Tombol</text>
+    <text x="845" y="1139.5" font-size="11" fill="#000000" text-anchor="middle">"Selesaikan & Tutup Sesi Sekarang"</text>
+    <rect x="955" y="1110" width="95" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="1002.5" y="1125.5" font-size="11" fill="#000000" text-anchor="middle">Menunggu Timer</text>
+    <text x="1002.5" y="1139.5" font-size="11" fill="#000000" text-anchor="middle">30 Detik Habis</text>
+    <rect x="105" y="1180" width="220" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="215" y="1198" font-size="11" fill="#000000" text-anchor="middle">Eksekusi API /api/session/reset:</text>
+    <text x="215" y="1212" font-size="11" fill="#000000" text-anchor="middle">Hapus Cookie Sesi, LocalStorage & Keranjang</text>
+    <rect x="770" y="1250" width="250" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="895" y="1268" font-size="11" fill="#000000" text-anchor="middle">Redirect Layar ke "Silahkan Pindai QR di Meja"</text>
+    <text x="895" y="1282" font-size="11" fill="#000000" text-anchor="middle">(Data Bersih, Aman dari Penyalahgunaan Meja)</text>
+    <circle cx="895" cy="1344" r="14" fill="#ffffff" stroke="#000000" stroke-width="2" />
+    <circle cx="895" cy="1344" r="8" fill="#000000" />
+  </g>
+</svg>
+        </div>
+      </div>
+
+      <!-- PANEL 4: Activity Admin -->
+      <div class="diagram-panel" id="panel-3">
+        <div class="card-title">
+          <span>Activity Diagram 3: Manajemen Menu, Meja & Operasional Admin (Hitam Putih)</span>
+          <div>
+            <a href="activity_manajemen_admin.svg" download class="btn">Unduh SVG</a>
+            <a href="activity_manajemen_admin.drawio" download class="btn btn-secondary">Unduh .drawio</a>
+          </div>
+        </div>
+        <div class="svg-container">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1220" width="1100" height="1220" style="background-color:#ffffff; font-family:'Segoe UI', Helvetica, Arial, sans-serif;">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+      <path d="M 0 0 L 8 4 L 0 8 Z" fill="#000000" />
+    </marker>
+  </defs>
+
+  <!-- Title Banner (Hitam Putih) -->
+  <g transform="translate(40, 20)">
+    <rect width="1020" height="55" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <text x="24" y="28" font-size="15" font-weight="bold" fill="#000000">ACTIVITY DIAGRAM 3: ALUR MANAJEMEN MENU, MEJA & OPERASIONAL (ADMINISTRATOR)</text>
+    <text x="24" y="46" font-size="11" fill="#333333">Autentikasi Hak Akses, Tata Kelola Meja / Barcode QR, & Laporan Penjualan Kopi Nya'pa</text>
+  </g>
+
+  <!-- Swimlanes -->
+  <g id="swimlanes">
+    <rect x="40" y="95" width="330" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="40" y="95" width="330" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="205" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Administrator Kedai</text>
+    <rect x="370" y="95" width="370" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="370" y="95" width="370" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="555" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Sistem (Auth Middleware & Admin Dashboard)</text>
+    <rect x="740" y="95" width="320" height="1080" fill="#ffffff" stroke="#000000" stroke-width="1.8" />
+    <rect x="740" y="95" width="320" height="36" fill="#f2f2f2" stroke="#000000" stroke-width="1.8" />
+    <text x="900" y="118" font-size="12" font-weight="bold" fill="#000000" text-anchor="middle">Database (Supabase / MySQL)</text>
+  </g>
+
+  <!-- Edges (Transitions Hitam Tegas) -->
+  <g id="edges">
+    <path d="M 205 178 L 205 210" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 255 L 205 285" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 305 307 L 455 307" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 330 L 555 360" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 410 L 555 440" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="510" y="416" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="555" y="429" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Tidak]</text>
+    <path d="M 455 462 L 390 462 L 390 307 L 305 307" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 580 385 L 670 385 L 670 540 L 655 540" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="625" y="453.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="670" y="466.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Valid]</text>
+    <path d="M 455 540 L 310 540" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 565 L 205 595" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 180 620 L 60 620 L 60 700 L 90 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="15" y="651" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="60" y="664" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Kelola Menu]</text>
+    <path d="M 320 700 L 455 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 655 700 L 800 700" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 725 L 900 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 645 L 205 760" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="160" y="693.5" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="205" y="706.5" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Kelola Meja/QR]</text>
+    <path d="M 320 785 L 455 785" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 655 785 L 800 785" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 900 810 L 900 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 230 620 L 350 620 L 350 870 L 320 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <rect x="305" y="736" width="90" height="18" rx="0" fill="#ffffff" stroke="#000000" stroke-width="1" />
+    <text x="350" y="749" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">[Laporan]</text>
+    <path d="M 320 870 L 800 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 800 870 L 655 870" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 895 L 555 955 L 225 955" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 205 975 L 205 1005" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 305 1027 L 455 1027" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+    <path d="M 555 1050 L 555 1094 L 219 1094" fill="none" stroke="#000000" stroke-width="1.5" marker-end="url(#arrow)" />
+  </g>
+
+  <!-- Nodes -->
+  <g id="nodes">
+    <circle cx="205" cy="164" r="14" fill="#000000" />
+    <rect x="105" y="210" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="225.5" font-size="11" fill="#000000" text-anchor="middle">Akses URL Portal Manajemen</text>
+    <text x="205" y="239.5" font-size="11" fill="#000000" text-anchor="middle">(/admin/login)</text>
+    <rect x="105" y="285" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="300.5" font-size="11" fill="#000000" text-anchor="middle">Masukkan Email & Password</text>
+    <text x="205" y="314.5" font-size="11" fill="#000000" text-anchor="middle">Administrator</text>
+    <rect x="455" y="285" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="300.5" font-size="11" fill="#000000" text-anchor="middle">Verifikasi Hash Kredensial</text>
+    <text x="555" y="314.5" font-size="11" fill="#000000" text-anchor="middle">melalui Auth Middleware</text>
+    <polygon points="555,360 580,385 555,410 530,385" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="389" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Valid?</text>
+    <rect x="455" y="440" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="455.5" font-size="11" fill="#000000" text-anchor="middle">Tampilkan Pesan Peringatan</text>
+    <text x="555" y="469.5" font-size="11" fill="#000000" text-anchor="middle">"Email / Kata Sandi Tidak Cocok"</text>
+    <rect x="455" y="515" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="533" font-size="11" fill="#000000" text-anchor="middle">Inisialisasi Token Sesi Admin</text>
+    <text x="555" y="547" font-size="11" fill="#000000" text-anchor="middle">& Arahkan ke Dashboard Utama</text>
+    <rect x="100" y="515" width="210" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="533" font-size="11" fill="#000000" text-anchor="middle">Pilih Fitur Manajemen Operasional</text>
+    <text x="205" y="547" font-size="11" fill="#000000" text-anchor="middle">pada Sidebar Navigasi</text>
+    <polygon points="205,595 230,620 205,645 180,620" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="624" font-size="10" font-weight="bold" fill="#000000" text-anchor="middle">Modul?</text>
+    <rect x="90" y="675" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="693" font-size="11" fill="#000000" text-anchor="middle">Input / Ubah Data Menu, Harga,</text>
+    <text x="205" y="707" font-size="11" fill="#000000" text-anchor="middle">Upload Foto & Toggle Ketersediaan Stok</text>
+    <rect x="455" y="675" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="693" font-size="11" fill="#000000" text-anchor="middle">Validasi Form Input & Simpan Data</text>
+    <text x="555" y="707" font-size="11" fill="#000000" text-anchor="middle">Katalog ke Tabel menu_items</text>
+    <rect x="800" y="675" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="693" font-size="11" fill="#000000" text-anchor="middle">Eksekusi Query INSERT/UPDATE/DELETE</text>
+    <text x="900" y="707" font-size="11" fill="#000000" text-anchor="middle">pada Tabel menu_items</text>
+    <rect x="90" y="760" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="778" font-size="11" fill="#000000" text-anchor="middle">Atur Denah Meja, Kapasitas Kursi,</text>
+    <text x="205" y="792" font-size="11" fill="#000000" text-anchor="middle">& Buka Modal Pratinjau QR Meja</text>
+    <rect x="455" y="760" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="778" font-size="11" fill="#000000" text-anchor="middle">Render Barcode QR Meja Siap Cetak</text>
+    <text x="555" y="792" font-size="11" fill="#000000" text-anchor="middle">& Fasilitas Unduh File Gambar/PDF</text>
+    <rect x="800" y="760" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="778" font-size="11" fill="#000000" text-anchor="middle">Sinkronisasi Status Meja &</text>
+    <text x="900" y="792" font-size="11" fill="#000000" text-anchor="middle">Kapasitas ke Tabel tables</text>
+    <rect x="90" y="845" width="230" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="863" font-size="11" fill="#000000" text-anchor="middle">Filter Rentang Tanggal Transaksi &</text>
+    <text x="205" y="877" font-size="11" fill="#000000" text-anchor="middle">Ekspor Laporan Penjualan Harian/Bulanan</text>
+    <rect x="800" y="845" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="900" y="863" font-size="11" fill="#000000" text-anchor="middle">Query Agregasi Total Omzet, Menu</text>
+    <text x="900" y="877" font-size="11" fill="#000000" text-anchor="middle">Terlaris & Rekapitulasi Pembayaran</text>
+    <rect x="455" y="845" width="200" height="50" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="863" font-size="11" fill="#000000" text-anchor="middle">Visualisasikan Grafik Omzet &</text>
+    <text x="555" y="877" font-size="11" fill="#000000" text-anchor="middle">Tabel Riwayat Transaksi Kasir</text>
+    <polygon points="205,935 225,955 205,975 185,955" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <rect x="105" y="1005" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="205" y="1020.5" font-size="11" fill="#000000" text-anchor="middle">Selesai Tugas & Tekan</text>
+    <text x="205" y="1034.5" font-size="11" fill="#000000" text-anchor="middle">Tombol "Logout / Keluar"</text>
+    <rect x="455" y="1005" width="200" height="45" rx="12" fill="#ffffff" stroke="#000000" stroke-width="1.5" />
+    <text x="555" y="1020.5" font-size="11" fill="#000000" text-anchor="middle">Hapus Cookie Sesi Admin &</text>
+    <text x="555" y="1034.5" font-size="11" fill="#000000" text-anchor="middle">Arahkan Kembali ke Halaman Login</text>
+    <circle cx="205" cy="1094" r="14" fill="#ffffff" stroke="#000000" stroke-width="2" />
+    <circle cx="205" cy="1094" r="8" fill="#000000" />
+  </g>
+</svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchTab(idx) {
+      const tabs = document.querySelectorAll('.tab-btn');
+      const panels = document.querySelectorAll('.diagram-panel');
+      tabs.forEach((t, i) => t.classList.toggle('active', i === idx));
+      panels.forEach((p, i) => p.classList.toggle('active', i === idx));
+    }
+  </script>
+</body>
+</html>

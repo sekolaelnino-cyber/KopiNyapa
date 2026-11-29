@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useRef } from 'react';
 import { CartItem, MenuItem } from '@/lib/types';
-import { ChevronLeft, Plus, Trash2, ArrowRight, ShoppingBag } from 'lucide-react';
+import { ChevronLeft, Plus, Trash2, ArrowRight, ShoppingBag, User, AlertCircle, Coffee, MapPin, CheckCircle2 } from 'lucide-react';
 
 interface CartReviewScreenProps {
   menuItems: MenuItem[];
@@ -16,6 +16,10 @@ interface CartReviewScreenProps {
   onRemovePromo: () => void;
   onBackToMenu: () => void;
   tableName?: string;
+  customerName: string;
+  onCustomerNameChange: (name: string) => void;
+  deliveryOption?: 'pickup' | 'delivery';
+  onDeliveryOptionChange?: (option: 'pickup' | 'delivery') => void;
 }
 
 export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
@@ -27,7 +31,23 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
   onAddUpsellItem,
   onBackToMenu,
   tableName = 'Meja 04',
+  customerName,
+  onCustomerNameChange,
+  deliveryOption = 'delivery',
+  onDeliveryOptionChange,
 }) => {
+  const [nameError, setNameError] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  const handleProceed = () => {
+    if (!customerName || !customerName.trim()) {
+      setNameError(true);
+      nameInputRef.current?.focus();
+      return;
+    }
+    setNameError(false);
+    onProceedToPayment();
+  };
   // Candidate upsell snacks matching mockup: Earl Grey Scone, Kyoto Cold Brew, Piccolo
   const upsellItems = menuItems.filter(
     (m) =>
@@ -42,6 +62,7 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
   // Calculations
   const subtotal = cartItems.reduce((acc, item) => acc + item.itemTotal, 0);
   const tax = Math.round(subtotal * 0.1);
+  const deliveryFee = 0;
   const total = subtotal + tax;
   const totalItemsCount = cartItems.reduce((sum, ci) => sum + ci.quantity, 0);
 
@@ -89,6 +110,75 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
         {/* Left Column: Cart Items & Cross-sell (7 cols on desktop) */}
         <div className="md:col-span-7 space-y-4">
+          {/* Identitas Pemesan (Anti-kecurangan / Anti-tertukar saat berpindah meja) */}
+          <div
+            className={`p-4 sm:p-5 rounded-3xl bg-[#FFFDF9] border shadow-xs transition-all ${
+              nameError ? 'border-red-500 ring-2 ring-red-400/30' : 'border-[#DECDB8]'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-[#EDE4D5] flex items-center justify-center text-[#8C6222] shrink-0 mt-0.5">
+                <User className="w-5 h-5 text-[#8C6222]" />
+              </div>
+              <div className="flex-1">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="customer-name-input" className="font-serif font-bold text-sm sm:text-base text-[#2C1E14] flex items-center gap-1.5">
+                    <span>Nama Pemesan</span>
+                    <span className="text-red-500 text-xs font-sans font-bold">*Wajib Diisi</span>
+                  </label>
+                  <span className="text-[10px] font-semibold text-[#8C6222] bg-[#EDE4D5] px-2.5 py-0.5 rounded-full border border-[#DFCBB5]">
+                    {tableName}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#7A6A5B] mt-0.5 mb-2.5">
+                  Wajib mengisi nama Anda agar pesanan tidak tertukar, disalahgunakan, atau hilang saat Anda berpindah meja.
+                </p>
+                <div className="relative">
+                  <input
+                    ref={nameInputRef}
+                    id="customer-name-input"
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => {
+                      onCustomerNameChange(e.target.value);
+                      if (e.target.value.trim()) setNameError(false);
+                    }}
+                    placeholder="Masukkan nama Anda (contoh: Budi / Kak Sarah)..."
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-sm text-[#2C1E14] placeholder:text-[#A09080] focus:outline-none focus:ring-2 focus:ring-[#C79A4B] focus:border-transparent transition-all font-medium"
+                  />
+                </div>
+                {nameError && (
+                  <p className="text-xs text-red-600 font-semibold flex items-center gap-1.5 mt-2 animate-in fade-in">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Mohon isi nama Anda terlebih dahulu sebelum lanjut ke pembayaran!</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Layanan Meja: Otomatis Diantarkan Langsung ke Meja */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-[#FFFDF9] border border-[#DECDB8] shadow-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
+                <MapPin className="w-5 h-5 text-emerald-700" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-serif font-bold text-sm sm:text-base text-[#2C1E14]">
+                    Layanan Antar Meja
+                  </h3>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    Gratis
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#7A6A5B] mt-0.5 leading-snug">
+                  Duduk santai di <strong>{tableName}</strong>, pesanan kopi &amp; hidangan Anda akan diantarkan langsung oleh staf kafe ke meja Anda tanpa biaya tambahan.
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#2C1E14] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#C79A4B]"></span>
@@ -241,9 +331,9 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
               <span>Pajak Restoran PB1 (10%)</span>
               <span className="font-mono">Rp {tax.toLocaleString('id-ID')}</span>
             </div>
-            <div className="flex justify-between text-[#523A2A]">
-              <span>Biaya Layanan</span>
-              <span className="text-emerald-800 font-semibold uppercase text-[10px] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+            <div className="flex justify-between items-center text-[#523A2A]">
+              <span>Pengantaran ke Meja</span>
+              <span className="text-emerald-800 font-semibold uppercase text-[10px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                 Gratis
               </span>
             </div>
@@ -259,7 +349,7 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
             <div className="hidden md:block pt-3">
               <button
                 id="proceed-payment-btn-desktop"
-                onClick={onProceedToPayment}
+                onClick={handleProceed}
                 className="w-full h-12 bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F] active:scale-[0.99] transition-all rounded-2xl font-bold text-sm flex items-center justify-between px-5 shadow-lg border border-[#443023]"
               >
                 <span>Lanjut ke Pembayaran</span>
@@ -281,7 +371,7 @@ export const CartReviewScreen: React.FC<CartReviewScreenProps> = ({
         <div className="max-w-md mx-auto">
           <button
             id="proceed-payment-btn"
-            onClick={onProceedToPayment}
+            onClick={handleProceed}
             className="w-full h-13 bg-[#2C1E14] text-[#F7F1E8] hover:bg-[#3D2B1F] active:scale-[0.99] transition-all rounded-2xl font-bold text-sm flex items-center justify-between px-6 shadow-lg border border-[#443023]"
           >
             <span>Lanjut ke Pembayaran</span>

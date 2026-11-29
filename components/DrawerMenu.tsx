@@ -6,7 +6,6 @@ import {
   Coffee,
   Hourglass,
   ShoppingBag,
-  History,
   MessageSquare,
   Wifi,
   MapPin,
@@ -14,14 +13,15 @@ import {
   ChevronRight,
   ShieldCheck,
   Sparkles,
+  RotateCcw,
 } from 'lucide-react';
 
 interface DrawerMenuProps {
   isOpen: boolean;
   onClose: () => void;
   currentTable: TableInfo;
-  onNavigate: (tab: 'home' | 'menu' | 'orders' | 'brew' | 'profile') => void;
-  onOpenTableSelect: () => void;
+  onNavigate: (tab: 'home' | 'menu' | 'orders' | 'brew') => void;
+  onOpenTableSelect?: () => void;
   onOpenWifiModal: () => void;
   onOpenBaristaChat: () => void;
   cartCount?: number;
@@ -29,6 +29,7 @@ interface DrawerMenuProps {
   activeView?: string;
   userEmail?: string;
   onSignOut?: () => void;
+  onSessionReset?: () => void;
 }
 
 export const DrawerMenu: React.FC<DrawerMenuProps> = ({
@@ -44,6 +45,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   activeView = 'menu',
   userEmail,
   onSignOut,
+  onSessionReset,
 }) => {
   if (!isOpen) return null;
 
@@ -98,15 +100,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 </p>
               </div>
             </div>
-            <button
-              onClick={() => {
-                onClose();
-                onOpenTableSelect();
-              }}
-              className="px-2.5 py-1 bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#8C6222] rounded-full text-[10px] font-bold transition-colors"
-            >
-              Ganti
-            </button>
+            <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
+              Terhubung QR
+            </span>
           </div>
 
           {/* Navigation Section */}
@@ -139,6 +135,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             <button
               id="drawer-nav-brew"
               onClick={() => {
+                if (!hasActiveOrder) {
+                  alert('Tidak ada pesanan yang sedang diproses saat ini. Silakan pesan menu terlebih dahulu.');
+                  return;
+                }
                 onNavigate('brew');
                 onClose();
               }}
@@ -192,26 +192,6 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 <ChevronRight className="w-3.5 h-3.5 opacity-60" />
               </div>
             </button>
-
-            {/* 4. Sanctuary / History */}
-            <button
-              id="drawer-nav-sanctuary"
-              onClick={() => {
-                onNavigate('profile');
-                onClose();
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-xs font-bold transition-all text-left ${
-                activeView === 'profile'
-                  ? 'bg-[#2C1E14] text-[#F7F1E8] shadow-sm'
-                  : 'text-[#2C1E14] hover:bg-[#EFE5D6]'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <History className={`w-4 h-4 ${activeView === 'profile' ? 'text-[#C79A4B]' : 'text-[#8C6222]'}`} />
-                <span>Riwayat Pesanan (Sanctuary)</span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-            </button>
           </div>
 
           {/* Hospitality & Amenities Section */}
@@ -249,6 +229,25 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               </div>
               <span className="text-[10px] text-emerald-700 font-bold">Gratis</span>
             </button>
+
+            {onSessionReset && (
+              <button
+                id="drawer-session-reset"
+                onClick={() => {
+                  onClose();
+                  if (confirm('Apakah Anda ingin mengakhiri sesi meja ini? Sesi akan di-reset dan Anda perlu memindai ulang barcode QR meja jika ingin memesan lagi.')) {
+                    onSessionReset();
+                  }
+                }}
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-rose-800 hover:bg-rose-50 transition-colors text-left"
+              >
+                <div className="flex items-center gap-3">
+                  <RotateCcw className="w-4 h-4 text-rose-600" />
+                  <span>Akhiri Sesi Meja (Keluar)</span>
+                </div>
+                <span className="text-[10px] text-rose-700 font-bold bg-rose-100 px-2 py-0.5 rounded-full">Reset</span>
+              </button>
+            )}
           </div>
         </div>
 

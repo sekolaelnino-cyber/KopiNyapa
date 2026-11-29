@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Calendar,
   FileText,
@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { getAllOrders, clearAllOrders } from '@/lib/queries';
+import { getAllOrders, clearAllOrders, isMysqlMode } from '@/lib/queries';
 
 interface TransactionRow {
   id: string;
@@ -40,6 +40,7 @@ interface TransactionRow {
   amount: number;
   timeText: string;
   status: 'Selesai' | 'Refund';
+  createdAt: string;
 }
 
 const TRANSACTIONS: TransactionRow[] = [
@@ -53,8 +54,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'QRIS',
     paymentLabel: 'QRIS Dinamis',
     amount: 104000,
-    timeText: 'Hari ini, 16:42 WIB',
+    timeText: '16 Nov, 16:42 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-16T09:42:00.000Z',
   },
   {
     id: '2',
@@ -66,8 +68,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'EDC',
     paymentLabel: 'Mandiri EDC',
     amount: 76000,
-    timeText: 'Hari ini, 16:28 WIB',
+    timeText: '16 Nov, 16:28 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-16T09:28:00.000Z',
   },
   {
     id: '3',
@@ -79,8 +82,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'QRIS',
     paymentLabel: 'QRIS Dinamis',
     amount: 232000,
-    timeText: 'Hari ini, 16:15 WIB',
+    timeText: '13 Nov, 16:15 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-13T09:15:00.000Z',
   },
   {
     id: '4',
@@ -92,8 +96,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'Tunai',
     paymentLabel: 'Tunai Kasir',
     amount: 165000,
-    timeText: 'Hari ini, 15:50 WIB',
+    timeText: '09 Nov, 15:50 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-09T08:50:00.000Z',
   },
   {
     id: '5',
@@ -105,8 +110,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'QRIS',
     paymentLabel: 'QRIS Dinamis',
     amount: 72000,
-    timeText: 'Hari ini, 15:32 WIB',
+    timeText: '06 Nov, 15:32 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-06T08:32:00.000Z',
   },
   {
     id: '6',
@@ -118,8 +124,9 @@ const TRANSACTIONS: TransactionRow[] = [
     paymentMethod: 'EDC',
     paymentLabel: 'BCA Card EDC',
     amount: 118000,
-    timeText: 'Hari ini, 15:10 WIB',
+    timeText: '03 Nov, 15:10 WIB',
     status: 'Selesai',
+    createdAt: '2026-11-03T08:10:00.000Z',
   },
 ];
 
@@ -142,8 +149,64 @@ const DAILY_STACKED_BARS = [
   { day: 15, coffee: 220, pastry: 90, total: 4680000, orders: 88 },
 ];
 
+function formatDateInput(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateIndo(dateStr: string): string {
+  if (!dateStr) return '';
+  try {
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const d = parseInt(parts[2], 10);
+      const mIdx = parseInt(parts[1], 10) - 1;
+      const y = parts[0];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+      return `${d} ${months[mIdx] || ''} ${y}`;
+    }
+  } catch {}
+  return dateStr;
+}
+
 export function LaporanClient() {
-  const [periodTab, setPeriodTab] = useState<'hari' | '7hari' | 'bulan' | 'kustom'>('bulan');
+  const [periodTab, setPeriodTab] = useState<'hari' | '7hari' | 'bulan' | 'semua' | 'kustom'>('bulan');
+  const [startDate, setStartDate] = useState<string>(() => {
+    const now = new Date();
+    return formatDateInput(new Date(now.getFullYear(), now.getMonth(), 1));
+  });
+  const [endDate, setEndDate] = useState<string>(() => {
+    return formatDateInput(new Date());
+  });
+
+  const handleSetPreset = (preset: 'hari' | '7hari' | 'bulan' | 'semua' | 'kustom') => {
+    setPeriodTab(preset);
+    const now = new Date();
+    const todayStr = formatDateInput(now);
+
+    if (preset === 'hari') {
+      setStartDate(todayStr);
+      setEndDate(todayStr);
+    } else if (preset === '7hari') {
+      const past = new Date(now);
+      past.setDate(now.getDate() - 6);
+      setStartDate(formatDateInput(past));
+      setEndDate(todayStr);
+    } else if (preset === 'bulan') {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(formatDateInput(firstDay));
+      setEndDate(todayStr);
+    } else if (preset === 'semua') {
+      setStartDate('');
+      setEndDate('');
+    } else if (preset === 'kustom') {
+      if (!startDate) setStartDate(formatDateInput(new Date(now.getFullYear(), now.getMonth(), 1)));
+      if (!endDate) setEndDate(todayStr);
+    }
+  };
+
   const [selectedBarIndex, setSelectedBarIndex] = useState<number>(0);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'QRIS' | 'EDC' | 'Tunai'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -194,46 +257,75 @@ export function LaporanClient() {
               : ord.paymentMethod === 'EDC'
               ? 'EDC'
               : 'QRIS';
-          const timeStr = ord.createdAt
-            ? new Date(ord.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB'
-            : 'Hari ini';
+          const createdDate = ord.createdAt || ord.created_at ? new Date(ord.createdAt || ord.created_at) : new Date();
+          const timeStr = createdDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+          const dateStr = createdDate.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
 
           return {
             id: ord.id,
             orderNumber: ord.orderNumber || `#KN-${ord.id.slice(0, 4)}`,
-            location: ord.table ? `Meja ${ord.table}` : 'Meja Kedai',
+            location: ord.table ? `${ord.customerName ? `a.n. ${ord.customerName} · ` : ''}${ord.table.startsWith('Meja') ? ord.table : `Meja ${ord.table}`}` : (ord.customerName ? `a.n. ${ord.customerName}` : 'Meja Kedai'),
             locationSub: ord.floor || 'Dine-in',
             itemsSummary: itemsStr,
             notes: ord.notes ? `Catatan: ${ord.notes}` : 'Kopi Nyapa Regular',
             paymentMethod: payMethod,
             paymentLabel: payMethod === 'QRIS' ? 'QRIS Dinamis' : payMethod === 'EDC' ? 'Kartu EDC' : 'Tunai Kasir',
             amount: ord.total || 0,
-            timeText: `Hari ini, ${timeStr}`,
+            timeText: `${dateStr}, ${timeStr}`,
             status: ord.status === 'cancelled' || ord.status === 'Cancelled' ? 'Refund' : 'Selesai',
+            createdAt: ord.createdAt || ord.created_at || new Date().toISOString(),
           };
         });
-        setTransactionsList(mapped);
+        if (mapped.length > 0) {
+          setTransactionsList(mapped);
+        } else {
+          setTransactionsList(TRANSACTIONS);
+        }
       } catch (err) {
-        console.warn('Fallback to empty transactions in Laporan:', err);
-        setTransactionsList([]);
+        console.warn('Fallback to demo transactions in Laporan:', err);
+        setTransactionsList(TRANSACTIONS);
       }
     };
     fetchTransactions();
 
-    try {
-      const supabase = createClient();
-      channel = supabase
-        .channel('laporan-orders-realtime')
-        .on(
-          'postgres_changes',
-          { event: '*', schema: 'public', table: 'orders' },
-          () => {
-            fetchTransactions();
-          }
-        )
-        .subscribe();
-    } catch (e) {
-      console.warn('Realtime channel error in Laporan:', e);
+    // Hanya hubungkan ke Supabase Realtime jika menggunakan mode Supabase
+    if (!isMysqlMode()) {
+      try {
+        const supabase = createClient();
+        channel = supabase
+          .channel('laporan-orders-realtime')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'orders' },
+            () => {
+              fetchTransactions();
+            }
+          )
+          .subscribe();
+      } catch (e) {
+        console.warn('Realtime channel error in Laporan:', e);
+      }
+    }
+
+    const handleOrderEvent = () => {
+      fetchTransactions();
+    };
+    window.addEventListener('senyap_kopi_new_order', handleOrderEvent);
+    window.addEventListener('senyap_kopi_order_status_changed', handleOrderEvent);
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'senyap_kopi_new_order_event' || e.key === 'senyap_kopi_order_status_sync') {
+        fetchTransactions();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.onmessage = () => {
+        fetchTransactions();
+      };
     }
 
     const handleResetEvent = () => {
@@ -248,21 +340,73 @@ export function LaporanClient() {
           supabase.removeChannel(channel);
         } catch (e) {}
       }
+      window.removeEventListener('senyap_kopi_new_order', handleOrderEvent);
+      window.removeEventListener('senyap_kopi_order_status_changed', handleOrderEvent);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('senyap_kopi_sales_reset', handleResetEvent);
+      if (bc) bc.close();
     };
   }, []);
 
-  const totalOmzet = transactionsList
+  // 1. Filter by date range first
+  const dateFilteredTransactions = useMemo(() => {
+    return transactionsList.filter((trx) => {
+      if (!startDate && !endDate) return true;
+      if (!trx.createdAt) return true;
+
+      const trxDate = new Date(trx.createdAt);
+      if (isNaN(trxDate.getTime())) return true;
+
+      if (startDate) {
+        const start = new Date(startDate);
+        start.setHours(0, 0, 0, 0);
+        if (trxDate.getTime() < start.getTime()) return false;
+      }
+
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        if (trxDate.getTime() > end.getTime()) return false;
+      }
+
+      return true;
+    });
+  }, [transactionsList, startDate, endDate]);
+
+  const totalOmzet = dateFilteredTransactions
     .filter((t) => t.status === 'Selesai')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const totalPesanan = transactionsList.length;
+  const totalPesanan = dateFilteredTransactions.length;
   const aov = totalPesanan > 0 ? Math.round(totalOmzet / totalPesanan) : 0;
 
-  const activeBar = DAILY_STACKED_BARS[selectedBarIndex];
+  // 2. Filter chart bars based on date range
+  const visibleBars = useMemo(() => {
+    if (!startDate && !endDate) return DAILY_STACKED_BARS;
+    let startD = 1;
+    let endD = 31;
+    if (startDate) {
+      const d = new Date(startDate);
+      if (!isNaN(d.getTime())) startD = d.getDate();
+    }
+    if (endDate) {
+      const d = new Date(endDate);
+      if (!isNaN(d.getTime())) endD = d.getDate();
+    }
+    if (startD > endD) {
+      const tmp = startD;
+      startD = endD;
+      endD = tmp;
+    }
+    const filtered = DAILY_STACKED_BARS.filter((b) => b.day >= startD && b.day <= endD);
+    return filtered.length > 0 ? filtered : DAILY_STACKED_BARS;
+  }, [startDate, endDate]);
 
-  // Filter transactions
-  const filteredTransactions = transactionsList.filter((trx) => {
+  const safeBarIndex = selectedBarIndex >= visibleBars.length ? 0 : selectedBarIndex;
+  const activeBar = visibleBars[safeBarIndex] || visibleBars[0] || DAILY_STACKED_BARS[0];
+
+  // 3. Filter transactions by payment method and search query
+  const filteredTransactions = dateFilteredTransactions.filter((trx) => {
     if (paymentFilter !== 'all' && trx.paymentMethod !== paymentFilter) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -277,7 +421,7 @@ export function LaporanClient() {
 
   const handleExportXlsx = () => {
     const csvHeader = 'No_Pesanan,Ruang_Meja,Rincian,Metode_Bayar,Total,Waktu\n';
-    const csvRows = transactionsList
+    const csvRows = filteredTransactions
       .map(
         (t) => `"${t.orderNumber}","${t.location}","${t.itemsSummary}","${t.paymentLabel}",${t.amount},"${t.timeText}"`
       )
@@ -398,40 +542,78 @@ export function LaporanClient() {
 
         {/* Right Period & Export Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Time range pills */}
+          {/* Quick preset selector pills */}
           <div className="flex items-center p-1 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold">
             <button
-              onClick={() => setPeriodTab('hari')}
-              className={`px-3 py-1 rounded-xl transition-all ${
-                periodTab === 'hari' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B]'
+              onClick={() => handleSetPreset('hari')}
+              className={`px-3 py-1.5 rounded-xl transition-all ${
+                periodTab === 'hari' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B] hover:text-[#3D2B1F]'
               }`}
             >
               Hari Ini
             </button>
             <button
-              onClick={() => setPeriodTab('7hari')}
-              className={`px-3 py-1 rounded-xl transition-all ${
-                periodTab === '7hari' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B]'
+              onClick={() => handleSetPreset('7hari')}
+              className={`px-3 py-1.5 rounded-xl transition-all ${
+                periodTab === '7hari' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B] hover:text-[#3D2B1F]'
               }`}
             >
               7 Hari
             </button>
             <button
-              onClick={() => setPeriodTab('bulan')}
-              className={`px-3 py-1 rounded-xl transition-all ${
-                periodTab === 'bulan' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B]'
+              onClick={() => handleSetPreset('bulan')}
+              className={`px-3 py-1.5 rounded-xl transition-all ${
+                periodTab === 'bulan' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B] hover:text-[#3D2B1F]'
               }`}
             >
               Bulan Ini
             </button>
             <button
-              onClick={() => setPeriodTab('kustom')}
-              className={`px-3 py-1 rounded-xl transition-all ${
-                periodTab === 'kustom' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B]'
+              onClick={() => handleSetPreset('semua')}
+              className={`px-3 py-1.5 rounded-xl transition-all ${
+                periodTab === 'semua' ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm' : 'text-[#7A6A5B] hover:text-[#3D2B1F]'
               }`}
             >
-              Kustom
+              Semua
             </button>
+          </div>
+
+          {/* Custom Date Range Picker */}
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs">
+            <span className="flex items-center gap-1 text-[#8C6222] font-bold">
+              <Calendar className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+              <span>Filter:</span>
+            </span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setPeriodTab('kustom');
+              }}
+              title="Tanggal Awal"
+              className="px-2 py-1 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-[#302116] font-medium text-xs focus:outline-none focus:ring-1 focus:ring-[#C79A4B] shadow-2xs"
+            />
+            <span className="font-bold text-[#8C7662]">s/d</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setPeriodTab('kustom');
+              }}
+              title="Tanggal Akhir"
+              className="px-2 py-1 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-[#302116] font-medium text-xs focus:outline-none focus:ring-1 focus:ring-[#C79A4B] shadow-2xs"
+            />
+            {(startDate || endDate) && (
+              <button
+                onClick={() => handleSetPreset('semua')}
+                className="p-1 rounded-lg hover:bg-[#DECDB8] text-[#7A6A5B] transition-colors"
+                title="Hapus filter rentang tanggal"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Reset All Sales Button */}
@@ -466,6 +648,34 @@ export function LaporanClient() {
         </div>
       </div>
 
+      {/* Active Filter Notice Banner (if filtered) */}
+      {(startDate || endDate) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-[#EADCC8] border border-[#DFCBB5] text-xs text-[#302116] shadow-inner">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#8C6222] animate-pulse"></span>
+            <span>
+              Menampilkan filter tanggal:{' '}
+              <strong className="text-[#302116] font-semibold">
+                {startDate ? formatDateIndo(startDate) : 'Awal'}
+              </strong>{' '}
+              s/d{' '}
+              <strong className="text-[#302116] font-semibold">
+                {endDate ? formatDateIndo(endDate) : 'Akhir'}
+              </strong>
+              <span className="text-[#7A6A5B] ml-2">
+                ({dateFilteredTransactions.length} transaksi, {visibleBars.length} hari grafik)
+              </span>
+            </span>
+          </div>
+          <button
+            onClick={() => handleSetPreset('semua')}
+            className="text-[11px] font-semibold text-[#8C6222] hover:text-[#523E2F] underline underline-offset-2 transition-colors"
+          >
+            Reset ke Semua Periode
+          </button>
+        </div>
+      )}
+
       {/* 3. MIDDLE SECTION: STACKED BAR CHART (LEFT) + DONUT CATEGORY (RIGHT) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT: TREN PENDAPATAN HARIAN (8 Cols) */}
@@ -478,7 +688,7 @@ export function LaporanClient() {
                   Volume Penjualan · +14.8% vs siklus lalu
                 </p>
                 <h3 className="font-serif text-xl font-bold text-[#302116] mt-0.5">
-                  Tren Pendapatan Harian (1–15 Okt 2026)
+                  Tren Pendapatan Harian {startDate && endDate ? `(${formatDateIndo(startDate)} – ${formatDateIndo(endDate)})` : startDate ? `(Mulai ${formatDateIndo(startDate)})` : endDate ? `(Sampai ${formatDateIndo(endDate)})` : '(Semua Periode)'}
                 </h3>
               </div>
 
@@ -513,14 +723,14 @@ export function LaporanClient() {
                 <div
                   className="absolute z-20 pointer-events-none transition-all duration-200"
                   style={{
-                    left: `${((selectedBarIndex + 0.5) / DAILY_STACKED_BARS.length) * 100}%`,
+                    left: `${((safeBarIndex + 0.5) / visibleBars.length) * 100}%`,
                     top: '0px',
                     transform: 'translateX(-50%)',
                   }}
                 >
                   <div className="bg-[#3D2B1F] text-[#F7F1E8] rounded-2xl shadow-xl px-3.5 py-2 text-center whitespace-nowrap border border-[#C79A4B]/40">
                     <p className="text-[10px] font-bold text-[#C79A4B]">
-                      {activeBar.label || `Hari ${activeBar.day} Okt`}
+                      {activeBar.label || `Hari ${activeBar.day}`}
                     </p>
                     <p className="font-serif text-sm font-bold text-white">
                       Rp {activeBar.total.toLocaleString('id-ID')}
@@ -535,8 +745,8 @@ export function LaporanClient() {
 
               {/* Bars SVG / Flex Container */}
               <div className="h-56 flex items-end justify-between gap-1 sm:gap-2 px-2 pt-6 border-b border-[#DFCBB5]">
-                {DAILY_STACKED_BARS.map((bar, idx) => {
-                  const isSelected = idx === selectedBarIndex;
+                {visibleBars.map((bar, idx) => {
+                  const isSelected = idx === safeBarIndex;
                   // Max height ~ 220px. Base coffee height + pastry height
                   const coffeeHeight = Math.round((bar.coffee / 350) * 140);
                   const pastryHeight = Math.round((bar.pastry / 350) * 140);
@@ -754,7 +964,7 @@ export function LaporanClient() {
                 Buku Log Transaksi
               </h3>
               <span className="px-2.5 py-0.5 rounded-full bg-[#E5D4B8] text-[#302116] text-xs font-bold">
-                {transactionsList.length} Transaksi
+                {dateFilteredTransactions.length} Transaksi
               </span>
             </div>
             <p className="text-xs text-[#7A6A5B]">
@@ -785,7 +995,7 @@ export function LaporanClient() {
                     : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7]'
                 }`}
               >
-                Semua ({transactionsList.length})
+                Semua ({dateFilteredTransactions.length})
               </button>
               <button
                 onClick={() => setPaymentFilter('QRIS')}
@@ -795,7 +1005,7 @@ export function LaporanClient() {
                     : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7]'
                 }`}
               >
-                QRIS ({transactionsList.filter((t) => t.paymentMethod === 'QRIS').length})
+                QRIS ({dateFilteredTransactions.filter((t) => t.paymentMethod === 'QRIS').length})
               </button>
               <button
                 onClick={() => setPaymentFilter('EDC')}
@@ -805,7 +1015,7 @@ export function LaporanClient() {
                     : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7]'
                 }`}
               >
-                EDC ({transactionsList.filter((t) => t.paymentMethod === 'EDC').length})
+                EDC ({dateFilteredTransactions.filter((t) => t.paymentMethod === 'EDC').length})
               </button>
               <button
                 onClick={() => setPaymentFilter('Tunai')}
@@ -815,7 +1025,7 @@ export function LaporanClient() {
                     : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7]'
                 }`}
               >
-                Tunai ({transactionsList.filter((t) => t.paymentMethod === 'Tunai').length})
+                Tunai ({dateFilteredTransactions.filter((t) => t.paymentMethod === 'Tunai').length})
               </button>
             </div>
           </div>
@@ -873,7 +1083,10 @@ export function LaporanClient() {
                     Rp {trx.amount.toLocaleString('id-ID')}
                   </td>
                   <td className="py-3 px-3 text-[11px] text-[#7A6A5B]">
-                    {trx.timeText}
+                    <span className="text-[#302116] font-medium block">
+                      {trx.createdAt ? formatDateIndo(trx.createdAt) : ''}
+                    </span>
+                    <span>{trx.timeText}</span>
                   </td>
                   <td className="py-3 px-3 text-center">
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D8EEDD] text-emerald-800 text-[10px] font-bold">

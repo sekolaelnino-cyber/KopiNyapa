@@ -17,21 +17,50 @@ function StaffLoginForm() {
     setError('');
     setLoading(true);
 
-    const supabase = createClient();
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (authError) {
-      setError('Email atau password salah.');
-      setLoading(false);
-      return;
+    if (process.env.NEXT_PUBLIC_DATABASE_PROVIDER === 'mysql') {
+      try {
+        const res = await fetch('/api/staff/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          setError(data.error || 'Email atau password salah.');
+          setLoading(false);
+          return;
+        }
+        const redirect = searchParams.get('redirect') || '/admin';
+        router.push(redirect);
+        router.refresh();
+        return;
+      } catch (err: any) {
+        setError(err?.message || 'Gagal terhubung ke server');
+        setLoading(false);
+        return;
+      }
     }
 
-    const redirect = searchParams.get('redirect') || '/admin';
-    router.push(redirect);
-    router.refresh();
+    try {
+      const supabase = createClient();
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (authError) {
+        setError('Email atau password salah.');
+        setLoading(false);
+        return;
+      }
+
+      const redirect = searchParams.get('redirect') || '/admin';
+      router.push(redirect);
+      router.refresh();
+    } catch {
+      setError('Gagal masuk. Periksa koneksi Supabase.');
+      setLoading(false);
+    }
   };
 
   return (

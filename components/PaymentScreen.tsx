@@ -18,11 +18,19 @@ import {
   Smartphone,
   Loader2,
   ExternalLink,
+  Coffee,
+  MapPin,
 } from 'lucide-react';
 
 interface PaymentScreenProps {
   totalAmount: number;
+  subtotal?: number;
+  tax?: number;
+  deliveryFee?: number;
+  deliveryOption?: 'pickup' | 'delivery';
+  onDeliveryOptionChange?: (option: 'pickup' | 'delivery') => void;
   currentTable: TableInfo;
+  customerName?: string;
   cartItems?: CartItem[];
   onConfirmOrder: (method: 'online' | 'cashier') => void;
   onBack: () => void;
@@ -32,7 +40,13 @@ interface PaymentScreenProps {
 
 export const PaymentScreen: React.FC<PaymentScreenProps> = ({
   totalAmount,
+  subtotal,
+  tax,
+  deliveryFee = 0,
+  deliveryOption = 'pickup',
+  onDeliveryOptionChange,
   currentTable,
+  customerName = '',
   cartItems = [],
   onConfirmOrder,
   onBack,
@@ -75,7 +89,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
         body: JSON.stringify({
           orderNumber: `SK-${Math.floor(1000 + Math.random() * 9000)}`,
           grossAmount: totalAmount,
-          customerName: currentTable.name,
+          customerName: customerName.trim() || currentTable.name,
           tableName: currentTable.name,
           items: (cartItems || []).map((c) => ({
             id: c.cartItemId,
@@ -175,6 +189,28 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
             {/* Left Column: Method Options (7 cols on desktop) */}
             <div className="md:col-span-7 space-y-4">
+              {/* Layanan Meja: Otomatis Diantarkan Langsung ke Meja */}
+              <div className="p-4 sm:p-5 rounded-3xl bg-[#FFFDF9] border border-[#DECDB8] shadow-xs flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-100 border border-emerald-300 flex items-center justify-center text-emerald-800 shrink-0">
+                    <MapPin className="w-5 h-5 text-emerald-700" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-serif font-bold text-sm sm:text-base text-[#2C1E14]">
+                        Layanan Antar Meja
+                      </h3>
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        Gratis
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#7A6A5B] mt-0.5 leading-snug">
+                      Pesanan kopi &amp; hidangan Anda akan diantarkan langsung oleh staf kafe ke <strong>{currentTable.name}</strong> ({currentTable.floor}).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#2C1E14] mb-3 flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#C79A4B]"></span>
@@ -289,7 +325,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
 
                   {selectedMethod === 'cashier' && (
                     <div className="mt-4 pt-3.5 border-t border-[#F2ECE1] text-xs text-[#7A6A5B] space-y-1">
-                      <p>• Sebutkan <strong>{currentTable.name}</strong> kepada barista kami.</p>
+                      <p>• Sebutkan nama <strong>{customerName || 'Tamu'}</strong> dan <strong>{currentTable.name}</strong> kepada barista kami.</p>
                       <p>• Menerima Tunai (Cash), Debit, Kartu Kredit (EDC Mandiri/BCA).</p>
                     </div>
                   )}
@@ -324,7 +360,9 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                     <h3 className="font-serif font-bold text-base text-[#2C1E14]">
                       Ringkasan Tagihan
                     </h3>
-                    <p className="text-[11px] text-[#8C7662]">{currentTable.floor}</p>
+                    <p className="text-[11px] text-[#8C7662]">
+                      a.n. <strong className="text-[#2C1E14]">{customerName || 'Tamu'}</strong> · {currentTable.floor}
+                    </p>
                   </div>
                   <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#EDE4D5] text-[#8C6222] border border-[#DFCBB5]">
                     {currentTable.name}
@@ -335,13 +373,35 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                   <div className="flex justify-between text-[#523A2A]">
                     <span>Metode Dipilih</span>
                     <span className="font-semibold text-[#2C1E14]">
-                      {selectedMethod === 'online' ? 'Midtrans Online' : 'Bayar di Kasir'}
+                      {selectedMethod === 'online' ? 'Midtrans Online (Otomatis)' : 'Bayar di Kasir (Counter)'}
                     </span>
                   </div>
                   <div className="flex justify-between text-[#523A2A]">
                     <span>Status Transaksi</span>
                     <span className="text-amber-800 font-semibold uppercase text-[10px] bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                       Menunggu Pembayaran
+                    </span>
+                  </div>
+                </div>
+
+                {/* Detailed cost breakdown */}
+                <div className="space-y-2 pt-2 border-t border-[#F2ECE1]">
+                  {subtotal !== undefined && (
+                    <div className="flex justify-between text-[#523A2A]">
+                      <span>Subtotal Menu</span>
+                      <span className="font-mono">Rp {subtotal.toLocaleString('id-ID')}</span>
+                    </div>
+                  )}
+                  {tax !== undefined && (
+                    <div className="flex justify-between text-[#523A2A]">
+                      <span>Pajak Restoran PB1 (10%)</span>
+                      <span className="font-mono">Rp {tax.toLocaleString('id-ID')}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center text-[#523A2A]">
+                    <span>Pengantaran ke Meja</span>
+                    <span className="text-emerald-800 font-semibold uppercase text-[10px] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
+                      Gratis
                     </span>
                   </div>
                 </div>
@@ -425,9 +485,21 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
                 </p>
               </div>
 
-              <div className="p-3 rounded-2xl bg-[#EDE4D5]/60 border border-[#DFCBB5] text-xs">
-                <span className="text-[#8C7662]">Nomor Meja: </span>
-                <span className="font-bold text-[#2C1E14]">{currentTable.name} ({currentTable.floor})</span>
+              <div className="p-3 rounded-2xl bg-[#EDE4D5]/60 border border-[#DFCBB5] text-xs space-y-1">
+                <div>
+                  <span className="text-[#8C7662]">Atas Nama: </span>
+                  <span className="font-bold text-[#2C1E14]">{customerName || 'Tamu'}</span>
+                </div>
+                <div>
+                  <span className="text-[#8C7662]">Nomor Meja: </span>
+                  <span className="font-bold text-[#2C1E14]">{currentTable.name} ({currentTable.floor})</span>
+                </div>
+                <div>
+                  <span className="text-[#8C7662]">Layanan: </span>
+                  <span className="font-bold text-emerald-800">
+                    Diantarkan ke Meja (Gratis)
+                  </span>
+                </div>
               </div>
             </div>
 

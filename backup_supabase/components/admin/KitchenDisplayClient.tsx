@@ -1,0 +1,1241 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
+import { getAllOrders, createOrder, updateOrderStatus } from '@/lib/queries';
+import type { Order } from '@/lib/types';
+import {
+  Clock,
+  Coffee,
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  Plus,
+  ArrowRight,
+  Check,
+  Package,
+  UtensilsCrossed,
+  Bell,
+  Sparkles,
+  ExternalLink,
+  ChevronRight,
+  User,
+  Volume2,
+  X,
+  Radio,
+} from 'lucide-react';
+
+interface OrderTicket {
+  id: string;
+  orderNumber: string;
+  orderType: 'Dine-in' | 'Takeaway';
+  location: string;
+  timerText: string;
+  isOverdue?: boolean;
+  overdueText?: string;
+  allocationBadge?: string;
+  baristaName?: string;
+  readyLocation?: string;
+  items: {
+    name: string;
+    specs: string;
+    price: number;
+  }[];
+  notes?: string;
+  paymentLabel: string;
+  totalPrice: number;
+  status: 'received' | 'brewing' | 'ready' | 'served';
+  finishedTime?: string;
+  servedBy?: string;
+}
+
+const INITIAL_TICKETS: OrderTicket[] = [
+  // 1. Diterima
+  {
+    id: 't-8435',
+    orderNumber: '#SK-8435',
+    orderType: 'Dine-in',
+    location: 'Meja 09 · Taman Bambu',
+    timerText: '01:42 mnt',
+    allocationBadge: 'Menunggu Barista ditugaskan',
+    items: [
+      { name: '1x Senyap Cold Drip Reserve', specs: 'Single Origin Gayo Wine · Slow Drip 12 Jam', price: 48000 },
+      { name: '1x Almond Croissant Panggang', specs: 'Hangatkan 1 menit', price: 36000 },
+    ],
+    notes: 'Cold drip es batu dipisah di gelas terpisah ya mas.',
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 84000,
+    status: 'received',
+  },
+  {
+    id: 't-8436',
+    orderNumber: '#SK-8436',
+    orderType: 'Takeaway',
+    location: 'Tamu: Bpk. Dharma · Konter Depan',
+    timerText: '00:46 mnt',
+    allocationBadge: 'Otomatis dialokasikan ke Barista Kihan',
+    items: [
+      { name: '2x Iced Kyoto Matcha Latte', specs: 'Oat Milk Swap + Less Sugar 50%', price: 96000 },
+    ],
+    paymentLabel: 'Bayar di Kasir · Pending',
+    totalPrice: 96000,
+    status: 'received',
+  },
+  {
+    id: 't-8437',
+    orderNumber: '#SK-8437',
+    orderType: 'Dine-in',
+    location: 'Meja 02 · Selasar Timur',
+    timerText: '00:18 mnt',
+    items: [
+      { name: '1x Flat White Double Ristretto', specs: 'House Blend Senyap · Hot Ceramic Cup', price: 38000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 38000,
+    status: 'received',
+  },
+
+  // 2. Diseduh
+  {
+    id: 't-8428',
+    orderNumber: '#SK-8428',
+    orderType: 'Dine-in',
+    location: 'Meja Bawah 18 · Lantai 1 · Taman Kolam',
+    timerText: '11:45 mnt',
+    isOverdue: true,
+    overdueText: 'PRIORITAS: MELAMPAUI 10 MENIT',
+    baristaName: 'Barista Kihan (Slow Pour)',
+    items: [
+      { name: '1x Flores Bajawa V60', specs: 'Light Roast · Kalita Wave 185 · 92°C', price: 45000 },
+      { name: '1x Artisan Butter Croissant', specs: 'Garing keemasan', price: 32000 },
+    ],
+    notes: 'Seduhan minta rasio 1:16, jangan terlalu pekat. Tamu sedang meeting.',
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 77000,
+    status: 'brewing',
+  },
+  {
+    id: 't-8431',
+    orderNumber: '#SK-8431',
+    orderType: 'Dine-in',
+    location: 'Meja 04 · Zen Paviliun Lt. 2',
+    timerText: '06:12 mnt',
+    baristaName: 'Barista Arya (Manual Pour)',
+    items: [
+      { name: '1x Ethiopia Yirgacheffe Natural', specs: 'Hario Switch · Catatan Floral & Bergamot', price: 52000 },
+      { name: '1x Canelé de Bordeaux', specs: 'Vanilla Rum · 2 pcs · Suhu ruang', price: 42000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 94000,
+    status: 'brewing',
+  },
+  {
+    id: 't-8433',
+    orderNumber: '#SK-8433',
+    orderType: 'Dine-in',
+    location: 'Meja 12 · Kolam Ikan Koi',
+    timerText: '03:20 mnt',
+    baristaName: 'Barista Rama (Espresso)',
+    items: [
+      { name: '2x Cortado Hangat', specs: 'Gelas Gibraltar · Suhu Susu 65°C', price: 70000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 70000,
+    status: 'brewing',
+  },
+
+  // 3. Siap
+  {
+    id: 't-8427',
+    orderNumber: '#SK-8427',
+    orderType: 'Dine-in',
+    location: 'Meja 07 · Taman Batu Zen',
+    timerText: 'Siap 01:30 mnt',
+    readyLocation: 'Tersusun di Runner Tray A-02',
+    items: [
+      { name: '1x Senyap Cascara Tonic', specs: 'Garnish Kulit Jeruk Dehidrasi', price: 38000 },
+      { name: '1x Sourdough Toast & Smoked Honey Butter', specs: 'Freshly toasted', price: 40000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 78000,
+    status: 'ready',
+  },
+  {
+    id: 't-8430',
+    orderNumber: '#SK-8430',
+    orderType: 'Takeaway',
+    location: 'Tamu: Ibu Ratna · Pick-up Shelf',
+    timerText: 'Siap 03:10 mnt',
+    readyLocation: 'Telah dikemas dalam Paper Bag Segel',
+    items: [
+      { name: '2x Senyap Bottled Cold Brew 500ml', specs: 'Botol Kaca Gelap + Ice Pack Box', price: 120000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 120000,
+    status: 'ready',
+  },
+
+  // 4. Disajikan (Selesai)
+  {
+    id: 't-8425',
+    orderNumber: '#SK-8425',
+    orderType: 'Dine-in',
+    location: 'Meja 03 · Mezanin',
+    timerText: 'Selesai 16:35 WIB',
+    finishedTime: '16:35 WIB',
+    servedBy: 'Barista Arya',
+    items: [
+      { name: '1x Toraja Sapan Pour Over (Kalita)', specs: 'Disajikan di cangkir keramik', price: 45000 },
+      { name: '1x Matcha Tartlet', specs: 'Fresh artisan pastry', price: 33000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 78000,
+    status: 'served',
+  },
+  {
+    id: 't-8424',
+    orderNumber: '#SK-8424',
+    orderType: 'Takeaway',
+    location: 'Tamu: Sdr. Kevin',
+    timerText: 'Selesai 16:18 WIB',
+    finishedTime: '16:18 WIB',
+    servedBy: 'Diserahkan di Kasir',
+    items: [
+      { name: '1x Cold Brew Senyap Black 250ml', specs: 'Takeaway cup with paper straw', price: 38000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 38000,
+    status: 'served',
+  },
+  {
+    id: 't-8422',
+    orderNumber: '#SK-8422',
+    orderType: 'Dine-in',
+    location: 'Meja 11 · Zen Garden View',
+    timerText: 'Selesai 16:02 WIB',
+    finishedTime: '16:02 WIB',
+    servedBy: 'Barista Kihan',
+    items: [
+      { name: '2x Japanese Iced Drip Coffee', specs: 'Clear ice sphere', price: 90000 },
+      { name: '1x Cinnamon Roll Wabi-Sabi', specs: 'Warm served', price: 42000 },
+    ],
+    paymentLabel: 'QRIS Lunas',
+    totalPrice: 132000,
+    status: 'served',
+  },
+];
+
+function mapDbOrderToTicket(ord: any): OrderTicket {
+  const statusMapped: OrderTicket['status'] =
+    ord.status === 'received'
+      ? 'received'
+      : ord.status === 'preparing'
+      ? 'brewing'
+      : ord.status === 'ready'
+      ? 'ready'
+      : 'served';
+
+  const itemsMapped = (ord.items || []).map((ci: any) => {
+    const qty = ci.quantity || 1;
+    const name = ci.name || ci.menuItem?.name || 'Menu Kopi Nyapa';
+    const specs = ci.notes || ci.specialInstructions || 'Racikan Standar Kopi Nyapa';
+    const price = (ci.unitPrice || ci.price || 0) * qty;
+    return { name: `${qty}x ${name}`, specs, price };
+  });
+
+  const createdTime = new Date(ord.createdAt || ord.created_at || Date.now());
+  const diffMins = Math.max(0, Math.floor((Date.now() - createdTime.getTime()) / 60000));
+  const timerText = `${String(diffMins).padStart(2, '0')}:15 mnt`;
+  const orderNum = ord.orderNumber || ord.order_number || '#SK-8430';
+
+  return {
+    id: ord.id,
+    orderNumber: orderNum.startsWith('#') ? orderNum : `#${orderNum}`,
+    orderType: (ord.floor || '').toLowerCase().includes('takeaway') ? 'Takeaway' : 'Dine-in',
+    location: `${ord.table || ord.table_name || 'Meja 01'} · ${ord.floor || 'Area Utama'}`,
+    timerText: timerText,
+    isOverdue: diffMins > 10,
+    overdueText: diffMins > 10 ? `PRIORITAS: ${diffMins} MENIT` : undefined,
+    baristaName: ord.baristaName || ord.barista_name || (statusMapped === 'brewing' ? 'Barista Arya' : undefined),
+    items: itemsMapped.length > 0 ? itemsMapped : [{ name: '1x Kopi Nyapa Special', specs: 'Racikan Barista', price: ord.total || 38000 }],
+    notes: ord.notes || undefined,
+    paymentLabel:
+      (ord.paymentStatus || ord.payment_status) === 'paid'
+        ? (ord.paymentMethod || ord.payment_method) === 'online'
+          ? 'QRIS Lunas'
+          : 'Kasir Lunas'
+        : 'Bayar di Kasir · Pending',
+    totalPrice: ord.total || 38000,
+    status: statusMapped,
+    finishedTime: ord.status === 'completed' ? 'Selesai' : undefined,
+    servedBy: ord.baristaName || ord.barista_name || 'Barista Arya',
+  };
+}
+
+function playOrderChime() {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+      gain.gain.setValueAtTime(0.2, now + idx * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.12);
+      osc.stop(now + idx * 0.12 + 0.55);
+    });
+  } catch {}
+}
+
+export function KitchenDisplayClient() {
+  const supabase = useMemo(() => createClient(), []);
+  const [tickets, setTickets] = useState<OrderTicket[]>([]);
+  const [typeFilter, setTypeFilter] = useState<'all' | 'Dine-in' | 'Takeaway'>('all');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showManualOrderModal, setShowManualOrderModal] = useState(false);
+
+  // Load orders on mount and listen to Realtime + Local events
+  useEffect(() => {
+    async function loadDbOrders() {
+      try {
+        const dbOrders = await getAllOrders(supabase);
+        setTickets(dbOrders ? dbOrders.map(mapDbOrderToTicket) : []);
+      } catch (err) {
+        console.warn('Gagal memuat pesanan:', err);
+        setTickets([]);
+      }
+    }
+    loadDbOrders();
+
+    // 1. Supabase Postgres Realtime (if connection active)
+    let channel: any;
+    try {
+      channel = supabase
+        .channel('kitchen-orders-realtime')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'orders' },
+          async (payload) => {
+            if (payload.eventType === 'INSERT' && payload.new) {
+              const newTicket = mapDbOrderToTicket(payload.new);
+              setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id)]);
+              triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+              playOrderChime();
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              const updated = mapDbOrderToTicket(payload.new);
+              setTickets((prev) =>
+                prev.map((t) => (t.id === updated.id || t.orderNumber === updated.orderNumber ? updated : t))
+              );
+            } else {
+              await loadDbOrders();
+            }
+          }
+        )
+        .subscribe();
+    } catch {}
+
+    // 2. Local CustomEvent for same-tab & client order creation
+    const handleLocalNewOrder = (e: any) => {
+      const order = e.detail;
+      if (!order) return;
+      const newTicket = mapDbOrderToTicket(order);
+      setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+      triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+      playOrderChime();
+    };
+    window.addEventListener('senyap_kopi_new_order', handleLocalNewOrder);
+
+    // 3. Status changes event
+    const handleStatusSync = (e: any) => {
+      const detail = e.detail;
+      if (!detail?.id) return;
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id === detail.id || t.orderNumber === detail.orderNumber) {
+            const nextStatus =
+              detail.status === 'received'
+                ? 'received'
+                : detail.status === 'preparing'
+                ? 'brewing'
+                : detail.status === 'ready'
+                ? 'ready'
+                : 'served';
+            return {
+              ...t,
+              status: nextStatus,
+              baristaName: detail.baristaName || t.baristaName,
+            };
+          }
+          return t;
+        })
+      );
+    };
+    window.addEventListener('senyap_kopi_order_status_changed', handleStatusSync);
+
+    // 4. Cross-tab storage & BroadcastChannel
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'senyap_kopi_new_order_event' && e.newValue) {
+        try {
+          const { order } = JSON.parse(e.newValue);
+          if (order) {
+            const newTicket = mapDbOrderToTicket(order);
+            setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+            triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk dari meja!`);
+            playOrderChime();
+          }
+        } catch {}
+      } else if (e.key === 'senyap_kopi_order_status_sync' && e.newValue) {
+        try {
+          const data = JSON.parse(e.newValue);
+          handleStatusSync({ detail: data });
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.onmessage = (msgEvent) => {
+        const data = msgEvent.data;
+        if (data?.type === 'NEW_ORDER' && data.order) {
+          const newTicket = mapDbOrderToTicket(data.order);
+          setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+          triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+          playOrderChime();
+        } else if (data?.id) {
+          handleStatusSync({ detail: data });
+        }
+      };
+    }
+
+    const handleReset = () => {
+      loadDbOrders();
+    };
+    window.addEventListener('senyap_kopi_sales_reset', handleReset);
+
+    return () => {
+      if (channel) {
+        try { supabase.removeChannel(channel); } catch {}
+      }
+      window.removeEventListener('senyap_kopi_new_order', handleLocalNewOrder);
+      window.removeEventListener('senyap_kopi_order_status_changed', handleStatusSync);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('senyap_kopi_sales_reset', handleReset);
+      if (bc) bc.close();
+    };
+  }, [supabase]);
+
+  // Manual Order Form State
+  const [manualTable, setManualTable] = useState('Meja 05 · Zen Garden');
+  const [manualType, setManualType] = useState<'Dine-in' | 'Takeaway'>('Dine-in');
+  const [manualItem, setManualItem] = useState('1x Aren Latte (Ice)');
+
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Move ticket status forward
+  const handleAdvanceStatus = async (ticketId: string) => {
+    const targetTicket = tickets.find((t) => t.id === ticketId);
+    if (!targetTicket) return;
+
+    let nextDbStatus: Order['status'] | null = null;
+    let nextTicketStatus: OrderTicket['status'] = targetTicket.status;
+    let targetBarista: string | undefined = undefined;
+    let toastMsg = '';
+
+    if (targetTicket.status === 'received') {
+      nextDbStatus = 'preparing';
+      nextTicketStatus = 'brewing';
+      targetBarista = 'Barista Arya (Seduh Langsung)';
+      toastMsg = `Tiket ${targetTicket.orderNumber} mulai diseduh oleh Barista Arya!`;
+    } else if (targetTicket.status === 'brewing') {
+      nextDbStatus = 'ready';
+      nextTicketStatus = 'ready';
+      targetBarista = targetTicket.baristaName || 'Barista Arya';
+      toastMsg = `Tiket ${targetTicket.orderNumber} selesai diseduh, siap disajikan!`;
+    } else if (targetTicket.status === 'ready') {
+      nextDbStatus = 'completed';
+      nextTicketStatus = 'served';
+      targetBarista = targetTicket.baristaName || 'Barista Arya';
+      toastMsg = `Tiket ${targetTicket.orderNumber} telah disajikan ke tamu.`;
+    }
+
+    if (!nextDbStatus) return;
+
+    if (toastMsg) triggerToast(toastMsg);
+
+    // Update local UI immediately
+    setTickets((prev) =>
+      prev.map((t) => {
+        if (t.id === ticketId) {
+          return {
+            ...t,
+            status: nextTicketStatus,
+            baristaName: targetBarista,
+            timerText:
+              nextTicketStatus === 'brewing'
+                ? '00:01 mnt'
+                : nextTicketStatus === 'ready'
+                ? 'Siap 00:30 mnt'
+                : t.timerText,
+            readyLocation: nextTicketStatus === 'ready' ? 'Runner Tray Utama' : t.readyLocation,
+            finishedTime: nextTicketStatus === 'served' ? 'Baru saja' : t.finishedTime,
+            servedBy: nextTicketStatus === 'served' ? targetBarista : t.servedBy,
+          };
+        }
+        return t;
+      })
+    );
+
+    // Save to Supabase and broadcast to all windows
+    try {
+      await updateOrderStatus(supabase, ticketId, nextDbStatus, targetBarista, targetTicket.orderNumber);
+    } catch (err) {
+      console.warn('Gagal update status pesanan di Supabase:', err);
+    }
+  };
+
+  // Create Manual Ticket
+  const handleCreateManualOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const newId = `t-${Date.now()}`;
+    const newNum = `#SK-${Math.floor(Math.random() * 900 + 8440)}`;
+    const newTicket: OrderTicket = {
+      id: newId,
+      orderNumber: newNum,
+      orderType: manualType,
+      location: manualTable,
+      timerText: '00:05 mnt',
+      allocationBadge: 'Tiket POS Kasir Manual',
+      items: [{ name: manualItem, specs: 'Order manual staf kasir', price: 38000 }],
+      paymentLabel: 'Bayar di Kasir',
+      totalPrice: 38000,
+      status: 'received',
+    };
+    setTickets((prev) => [newTicket, ...prev]);
+    setShowManualOrderModal(false);
+    triggerToast(`Tiket baru ${newNum} berhasil disimpan ke basis data!`);
+
+    try {
+      await createOrder(supabase, 'pos-manual', 'manual', {
+        id: `00000000-0000-0000-0000-${Date.now().toString().slice(-12).padStart(12, '0')}`,
+        orderNumber: newNum,
+        table: manualTable.split('·')[0].trim(),
+        floor: manualTable.split('·')[1]?.trim() || 'Lantai 1',
+        items: [
+          {
+            cartItemId: `item-${Date.now()}`,
+            menuItem: {
+              id: 'cf-01',
+              name: manualItem,
+              category: 'Coffee',
+              price: 38000,
+              image: '',
+              description: 'Order Manual Kasir',
+              tags: [],
+            },
+            quantity: 1,
+            unitPrice: 38000,
+            itemTotal: 38000,
+          },
+        ],
+        subtotal: 34545,
+        discount: 0,
+        tax: 3455,
+        total: 38000,
+        paymentMethod: 'cashier',
+        paymentStatus: 'pending',
+        status: 'received',
+        estimatedMinutes: 5,
+        baristaName: 'Barista Arya',
+        createdAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('Insert manual order Supabase error:', err);
+    }
+  };
+
+  // Filtered lists for Kanban
+  const filtered = tickets.filter((t) => {
+    if (typeFilter === 'all') return true;
+    return t.orderType === typeFilter;
+  });
+
+  const receivedTickets = filtered.filter((t) => t.status === 'received');
+  const brewingTickets = filtered.filter((t) => t.status === 'brewing');
+  const readyTickets = filtered.filter((t) => t.status === 'ready');
+  const servedTickets = filtered.filter((t) => t.status === 'served');
+
+  const activeCount = receivedTickets.length + brewingTickets.length + readyTickets.length;
+
+  return (
+    <div className="max-w-[1340px] mx-auto space-y-5 animate-in fade-in duration-300">
+      {/* Toast */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-2xl bg-[#3D2B1F] text-[#F7F1E8] shadow-2xl border border-[#C79A4B]/50 animate-in slide-in-from-bottom-4">
+          <CheckCircle2 className="w-5 h-5 text-[#C79A4B]" />
+          <span className="text-sm font-medium">{toastMessage}</span>
+        </div>
+      )}
+
+      {/* 1. TOP HEADER & METRIC STATS */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-[#DFCBB5]/80">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="w-2 h-2 rounded-full bg-[#C79A4B]"></span>
+            <span className="text-[11px] font-bold uppercase tracking-widest text-[#B3873B]">
+              Sistem Kitchen Display &amp; Live POS · Suara Notifikasi: Aktif
+            </span>
+          </div>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#302116]">
+            Antrean Pesanan Langsung
+          </h1>
+          <p className="text-xs text-[#7A6A5B] mt-1 max-w-2xl leading-relaxed">
+            Sinkronisasi pesanan meja interaktif, antrean seduh manual bar, dan pesanan konter kasir secara waktu nyata.
+          </p>
+        </div>
+
+        {/* Right Stats & Add Manual Button */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#302116] shadow-sm">
+            <Clock className="w-3.5 h-3.5 text-[#C79A4B]" />
+            <span>RATA-RATA SEDUH: 04:38 mnt</span>
+          </div>
+
+          <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#8C6222] shadow-sm">
+            <span>ANTREAN AKTIF: {activeCount} Tiket</span>
+          </div>
+
+          <button
+            onClick={() => setShowManualOrderModal(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-md transition-all active:scale-95"
+          >
+            <Plus className="w-4 h-4 text-[#C79A4B]" />
+            <span>+ Pesanan Manual / POS</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. FILTER & SORT BAR */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        {/* Pills: Semua, Dine-in, Takeaway */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setTypeFilter('all')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              typeFilter === 'all'
+                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+            }`}
+          >
+            Semua ({tickets.length})
+          </button>
+          <button
+            onClick={() => setTypeFilter('Dine-in')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              typeFilter === 'Dine-in'
+                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+            }`}
+          >
+            Dine-in ({tickets.filter((t) => t.orderType === 'Dine-in').length})
+          </button>
+          <button
+            onClick={() => setTypeFilter('Takeaway')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              typeFilter === 'Takeaway'
+                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+            }`}
+          >
+            Takeaway ({tickets.filter((t) => t.orderType === 'Takeaway').length})
+          </button>
+        </div>
+
+        {/* Dropdowns */}
+        <div className="flex items-center gap-2 text-xs">
+          <select className="px-3 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-[#302116] font-medium focus:outline-none">
+            <option>Semua Area Meja</option>
+            <option>Taman Bambu</option>
+            <option>Zen Paviliun Lt. 2</option>
+            <option>Kolam Ikan Koi</option>
+          </select>
+
+          <select className="px-3 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-[#302116] font-medium focus:outline-none">
+            <option>Waktu Terlama Dahulu</option>
+            <option>Waktu Terbaru Dahulu</option>
+          </select>
+
+          <button
+            onClick={() => triggerToast('Antrean pesanan telah disinkronkan!')}
+            className="p-2 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] hover:bg-[#E3D8C7] text-[#302116] transition-colors"
+            title="Muat Ulang"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-[#7A6A5B]" />
+          </button>
+        </div>
+      </div>
+
+      {/* 3. KANBAN 4-COLUMN BOARD */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+        {/* ====================================================
+            KOLOM 1: DITERIMA
+           ==================================================== */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              <h3 className="font-serif font-bold text-sm text-[#302116]">Diterima</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#EDE4D5] text-[#5A4535] text-[11px] font-semibold border border-[#DFCBB5]">
+              {receivedTickets.length} Tiket
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {receivedTickets.length === 0 ? (
+              <div className="p-6 rounded-3xl bg-[#EFE5D6]/60 border border-dashed border-[#DFCBB5] text-center space-y-1 text-xs text-[#7A6A5B]">
+                <p className="font-semibold text-[#5A4535]">Tidak Ada Tiket</p>
+                <p className="text-[10px]">Menunggu pesanan baru masuk</p>
+              </div>
+            ) : (
+              receivedTickets.map((ticket) => (
+              <div
+                key={ticket.id}
+                className="p-4 rounded-3xl bg-[#EFE5D6] border border-[#DECDB8] shadow-sm space-y-3 hover:border-[#C79A4B]/60 transition-all"
+              >
+                {/* Header line */}
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif font-bold text-base text-[#302116]">
+                      {ticket.orderNumber}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#EDE4D5] text-[#5A4535] text-[10px] font-bold">
+                      {ticket.orderType}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-900 border border-amber-500/30 text-[9px] font-bold tracking-wide">
+                      Menunggu Accept
+                    </span>
+                  </div>
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-[#7A6A5B]">
+                    <Clock className="w-3 h-3 text-[#C79A4B]" />
+                    {ticket.timerText}
+                  </span>
+                </div>
+
+                {/* Location */}
+                <p className="text-xs font-semibold text-[#302116]">
+                  {ticket.location}
+                </p>
+
+                {/* Allocation Badge */}
+                {ticket.allocationBadge && (
+                  <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-[10px] text-[#7A6A5B] flex items-center gap-1.5">
+                    <User className="w-3 h-3 text-[#C79A4B] shrink-0" />
+                    <span>{ticket.allocationBadge}</span>
+                  </div>
+                )}
+
+                {/* Items */}
+                <div className="space-y-1.5 text-xs">
+                  {ticket.items.map((item, i) => (
+                    <div key={i} className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-semibold text-[#302116]">{item.name}</p>
+                        <p className="text-[10px] text-[#7A6A5B]">{item.specs}</p>
+                      </div>
+                      <span className="font-bold text-[#302116] shrink-0">
+                        Rp {item.price.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Notes */}
+                {ticket.notes && (
+                  <div className="p-2 rounded-xl bg-[#FAF6F0] border border-dashed border-[#DFCBB5] text-[11px] text-[#8C6222] italic">
+                    "{ticket.notes}"
+                  </div>
+                )}
+
+                {/* Footer Payment & Advance Button */}
+                <div className="pt-2 border-t border-[#DFCBB5] space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FAF6F0] text-[10px] font-bold text-[#5A4535] border border-[#DECDB8]">
+                      {ticket.paymentLabel}
+                    </span>
+                    <span className="font-serif font-bold text-[#302116]">
+                      Total Rp {ticket.totalPrice.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+
+                  <button
+                    id={`accept-order-btn-${ticket.id}`}
+                    onClick={() => handleAdvanceStatus(ticket.id)}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#2C1E14] to-[#4A3424] hover:from-[#3D2B1F] hover:to-[#5A402D] text-xs font-bold text-[#F7F1E8] shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 border border-[#C79A4B]/40 cursor-pointer"
+                  >
+                    <span className="flex h-2 w-2 relative">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C79A4B] opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#C79A4B]"></span>
+                    </span>
+                    <CheckCircle2 className="w-4 h-4 text-[#C79A4B]" />
+                    <span>Accept &amp; Mulai Seduh</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+          </div>
+        </div>
+
+        {/* ====================================================
+            KOLOM 2: DISEDUH
+           ==================================================== */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#C79A4B]"></span>
+              <h3 className="font-serif font-bold text-sm text-[#302116]">Diseduh</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#EDE4D5] text-[#5A4535] text-[11px] font-semibold border border-[#DFCBB5]">
+              {brewingTickets.length} Tiket
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {brewingTickets.length === 0 ? (
+              <div className="p-6 rounded-3xl bg-[#EFE5D6]/60 border border-dashed border-[#DFCBB5] text-center space-y-1 text-xs text-[#7A6A5B]">
+                <p className="font-semibold text-[#5A4535]">Bar Seduh Tenang</p>
+                <p className="text-[10px]">Tidak ada pesanan sedang diseduh</p>
+              </div>
+            ) : (
+              brewingTickets.map((ticket) => (
+              <div
+                key={ticket.id}
+                className={`p-4 rounded-3xl bg-[#EFE5D6] border shadow-sm space-y-3 hover:border-[#C79A4B]/60 transition-all ${
+                  ticket.isOverdue
+                    ? 'border-rose-300 ring-2 ring-rose-200 bg-[#FFF9F9]'
+                    : 'border-[#DECDB8]'
+                }`}
+              >
+                {/* Overdue Alert Banner if any */}
+                {ticket.isOverdue && (
+                  <div className="p-2 rounded-xl bg-rose-100 border border-rose-200 text-rose-800 text-[10px] font-bold flex items-center justify-between">
+                    <div className="flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 text-rose-700" />
+                      <span>{ticket.overdueText}</span>
+                    </div>
+                    <span className="font-bold">{ticket.timerText}</span>
+                  </div>
+                )}
+
+                {/* Header line */}
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif font-bold text-base text-[#302116]">
+                      {ticket.orderNumber}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#EDE4D5] text-[#5A4535] text-[10px] font-bold">
+                      {ticket.orderType}
+                    </span>
+                  </div>
+                  {!ticket.isOverdue && (
+                    <span className="flex items-center gap-1 text-[11px] font-medium text-[#7A6A5B]">
+                      <Clock className="w-3 h-3 text-[#C79A4B]" />
+                      {ticket.timerText}
+                    </span>
+                  )}
+                </div>
+
+                {/* Location */}
+                <p className="text-xs font-semibold text-[#302116]">
+                  {ticket.location}
+                </p>
+
+                {/* Barista Assigned */}
+                {ticket.baristaName && (
+                  <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-[10px] text-[#302116] font-medium flex items-center gap-1.5">
+                    <Coffee className="w-3 h-3 text-[#C79A4B] shrink-0" />
+                    <span>Sedang diracik: <strong>{ticket.baristaName}</strong></span>
+                  </div>
+                )}
+
+                {/* Items */}
+                <div className="space-y-1.5 text-xs">
+                  {ticket.items.map((item, i) => (
+                    <div key={i} className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-semibold text-[#302116]">{item.name}</p>
+                        <p className="text-[10px] text-[#7A6A5B]">{item.specs}</p>
+                      </div>
+                      <span className="font-bold text-[#302116] shrink-0">
+                        Rp {item.price.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Notes */}
+                {ticket.notes && (
+                  <div className="p-2 rounded-xl bg-[#FAF6F0] border border-dashed border-[#DFCBB5] text-[11px] text-[#8C6222] italic">
+                    "{ticket.notes}"
+                  </div>
+                )}
+
+                {/* Footer Payment & Ready Button */}
+                <div className="pt-2 border-t border-[#DFCBB5] space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FAF6F0] text-[10px] font-bold text-[#5A4535] border border-[#DECDB8]">
+                      {ticket.paymentLabel}
+                    </span>
+                    <span className="font-serif font-bold text-[#302116]">
+                      Total Rp {ticket.totalPrice.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() => handleAdvanceStatus(ticket.id)}
+                    className="w-full py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <span>Tandai Siap Saji</span>
+                    <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+          </div>
+        </div>
+
+        {/* ====================================================
+            KOLOM 3: SIAP
+           ==================================================== */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+              <h3 className="font-serif font-bold text-sm text-[#302116]">Siap</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#EDE4D5] text-[#5A4535] text-[11px] font-semibold border border-[#DFCBB5]">
+              {readyTickets.length} Tiket
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {readyTickets.length === 0 ? (
+              <div className="p-6 rounded-3xl bg-[#EFE5D6]/60 border border-dashed border-[#DFCBB5] text-center space-y-1 text-xs text-[#7A6A5B]">
+                <p className="font-semibold text-[#5A4535]">Meja Runner Bersih</p>
+                <p className="text-[10px]">Tidak ada pesanan siap diantar</p>
+              </div>
+            ) : (
+              readyTickets.map((ticket) => (
+              <div
+                key={ticket.id}
+                className="p-4 rounded-3xl bg-[#EFE5D6] border border-[#DECDB8] shadow-sm space-y-3 hover:border-[#C79A4B]/60 transition-all"
+              >
+                {/* Header line */}
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif font-bold text-base text-[#302116]">
+                      {ticket.orderNumber}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#EDE4D5] text-[#5A4535] text-[10px] font-bold">
+                      {ticket.orderType}
+                    </span>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-[#EDE4D5] text-[10px] font-semibold text-[#8C6222] border border-[#DFCBB5]">
+                    {ticket.timerText}
+                  </span>
+                </div>
+
+                {/* Location */}
+                <p className="text-xs font-semibold text-[#302116]">
+                  {ticket.location}
+                </p>
+
+                {/* Ready Location Info */}
+                {ticket.readyLocation && (
+                  <div className="p-2 rounded-xl bg-[#FAF6F0] border border-[#DECDB8] text-[10px] text-[#302116] flex items-center gap-1.5 font-medium">
+                    {ticket.orderType === 'Takeaway' ? (
+                      <Package className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+                    ) : (
+                      <UtensilsCrossed className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+                    )}
+                    <span>{ticket.readyLocation}</span>
+                  </div>
+                )}
+
+                {/* Items */}
+                <div className="space-y-1.5 text-xs">
+                  {ticket.items.map((item, i) => (
+                    <div key={i} className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-semibold text-[#302116]">{item.name}</p>
+                        <p className="text-[10px] text-[#7A6A5B]">{item.specs}</p>
+                      </div>
+                      <span className="font-bold text-[#302116] shrink-0">
+                        Rp {item.price.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Footer Payment & Serve Button */}
+                <div className="pt-2 border-t border-[#DFCBB5] space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="px-2 py-0.5 rounded-full bg-[#FAF6F0] text-[10px] font-bold text-[#5A4535] border border-[#DECDB8]">
+                      {ticket.paymentLabel}
+                    </span>
+                    <span className="font-serif font-bold text-[#302116]">
+                      Total Rp {ticket.totalPrice.toLocaleString('id-ID')}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={() => handleAdvanceStatus(ticket.id)}
+                    className="w-full py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                  >
+                    {ticket.orderType === 'Takeaway' ? (
+                      <>
+                        <span>Serahkan ke Tamu</span>
+                        <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                      </>
+                    ) : (
+                      <>
+                        <span>Antar ke Meja (Selesaikan)</span>
+                        <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+          </div>
+        </div>
+
+        {/* ====================================================
+            KOLOM 4: DISAJIKAN (SELESAI HARI INI)
+           ==================================================== */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#7A6A5B]"></span>
+              <h3 className="font-serif font-bold text-sm text-[#302116]">Disajikan</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-[#D8EEDD] text-emerald-800 text-[11px] font-semibold border border-[#BCE1C5]">
+              {servedTickets.length} Selesai Hari Ini
+            </span>
+          </div>
+
+          {/* Barista Performance Summary Box */}
+          <div className="p-4 rounded-3xl bg-[#FAF6F0] border border-[#DECDB8] shadow-sm space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#8C7662]">
+                Performa Barista Hari Ini
+              </span>
+              <span className="font-bold text-emerald-800">100% Sempurna</span>
+            </div>
+            <div className="flex items-baseline justify-between pt-1">
+              <div>
+                <span className="font-serif text-2xl font-bold text-[#302116]">{servedTickets.length}</span>
+                <span className="text-[11px] text-[#7A6A5B] ml-1">Cangkir Tersaji</span>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] text-[#8C7662]">Avg. Waktu Antar:</p>
+                <p className="font-bold text-[#302116]">04:38 menit</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact Finished Tickets List */}
+          <div className="space-y-2.5">
+            {servedTickets.length === 0 ? (
+              <div className="p-4 rounded-2xl bg-[#EDE4D5]/60 text-center text-xs text-[#7A6A5B]">
+                <p className="font-medium">Belum ada pesanan disajikan hari ini</p>
+              </div>
+            ) : (
+              servedTickets.map((ticket) => (
+              <div
+                key={ticket.id}
+                className="p-3.5 rounded-2xl bg-[#EFE5D6]/80 border border-[#DECDB8] text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif font-bold text-sm text-[#302116]">
+                      {ticket.orderNumber}
+                    </span>
+                    <span className="px-1.5 py-0.2 rounded bg-[#EDE4D5] text-[9px] font-bold text-[#5A4535]">
+                      {ticket.orderType}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-[#7A6A5B]">
+                    {ticket.timerText}
+                  </span>
+                </div>
+
+                <p className="text-[11px] font-semibold text-[#302116]">
+                  {ticket.location}
+                </p>
+
+                <p className="text-[10px] text-[#7A6A5B] truncate">
+                  {ticket.items.map((it) => it.name).join(', ')}
+                </p>
+
+                <div className="flex justify-between items-center pt-1 border-t border-[#DECDB8]/60 text-[10px]">
+                  <span className="text-[#8C7662]">
+                    Disajikan: {ticket.servedBy || 'Barista'}
+                  </span>
+                  <span className="font-serif font-bold text-[#302116]">
+                    Rp {ticket.totalPrice.toLocaleString('id-ID')}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+          </div>
+
+          {/* Open Full History Link */}
+          <div className="pt-2 text-center">
+            <Link
+              href="/admin/laporan"
+              className="text-xs font-semibold text-[#8C6222] hover:text-[#3D2B1F] flex items-center justify-center gap-1 hover:underline transition-colors"
+            >
+              <span>Buka Seluruh Riwayat Selesai</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. FOOTER CONTROLLER WEBSOCKET LIVE BAR */}
+      <div className="px-4 py-2.5 rounded-2xl bg-[#23170F] text-[#F7F1E8] flex items-center justify-between text-xs shadow-md">
+        <div className="flex items-center gap-2.5">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
+          </span>
+          <span className="font-mono text-[11px] text-[#DECDB8]">
+            Kitchen Display Controller · Real-time WebSocket Terhubung
+          </span>
+        </div>
+        <span className="text-[10px] text-[#C79A4B] font-semibold">
+          Zen Garden Station 01
+        </span>
+      </div>
+
+      {/* ====================================================
+          MODAL: TAMBAH PESANAN MANUAL / POS
+         ==================================================== */}
+      {showManualOrderModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="bg-[#FAF6F0] rounded-3xl max-w-sm w-full p-6 border border-[#DECDB8] shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-[#DFCBB5] pb-3">
+              <div className="flex items-center gap-2">
+                <Coffee className="w-4 h-4 text-[#C79A4B]" />
+                <h4 className="font-serif font-bold text-base text-[#302116]">
+                  Entri Pesanan Manual / POS
+                </h4>
+              </div>
+              <button
+                onClick={() => setShowManualOrderModal(false)}
+                className="p-1 rounded-full hover:bg-[#EDE4D5] text-[#7A6A5B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateManualOrder} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold text-[#7A6A5B] mb-1">
+                  Tipe Pesanan:
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setManualType('Dine-in')}
+                    className={`py-2 rounded-xl border text-xs font-semibold ${
+                      manualType === 'Dine-in'
+                        ? 'bg-[#3D2B1F] text-[#F7F1E8] border-[#3D2B1F]'
+                        : 'bg-[#EDE4D5] text-[#3D2B1F] border-[#DFCBB5]'
+                    }`}
+                  >
+                    Dine-in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setManualType('Takeaway')}
+                    className={`py-2 rounded-xl border text-xs font-semibold ${
+                      manualType === 'Takeaway'
+                        ? 'bg-[#3D2B1F] text-[#F7F1E8] border-[#3D2B1F]'
+                        : 'bg-[#EDE4D5] text-[#3D2B1F] border-[#DFCBB5]'
+                    }`}
+                  >
+                    Takeaway
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#7A6A5B] mb-1">
+                  Lokasi Meja / Tamu:
+                </label>
+                <input
+                  type="text"
+                  value={manualTable}
+                  onChange={(e) => setManualTable(e.target.value)}
+                  placeholder="Contoh: Meja 05 · Zen Garden"
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#302116] focus:outline-none focus:ring-2 focus:ring-[#C79A4B]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#7A6A5B] mb-1">
+                  Pilihan Menu Seduhan:
+                </label>
+                <select
+                  value={manualItem}
+                  onChange={(e) => setManualItem(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#302116] focus:outline-none"
+                >
+                  <option value="1x Senyap Oat Latte (Ice)">1x Senyap Oat Latte (Ice) — Rp 38.000</option>
+                  <option value="1x Kyoto Cold Brew — Rp 42.000">1x Kyoto Cold Brew — Rp 42.000</option>
+                  <option value="1x Flores Bajawa V60 — Rp 45.000">1x Flores Bajawa V60 — Rp 45.000</option>
+                  <option value="1x Butter Croissant Warm — Rp 28.000">1x Butter Croissant Warm — Rp 28.000</option>
+                </select>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowManualOrderModal(false)}
+                  className="flex-1 py-2.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#302116]"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-2xl bg-[#3D2B1F] text-xs font-semibold text-[#F7F1E8] shadow-md"
+                >
+                  Kirim ke Bar Seduh
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

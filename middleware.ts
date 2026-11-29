@@ -1,34 +1,98 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  verifySignedToken,
+  STAFF_SESSION_COOKIE,
+  CUSTOMER_SESSION_COOKIE,
+} from '@/lib/auth-session';
 
-const SESSION_COOKIE = 'senyap_session_id';
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
 
-// Middleware ini menggantikan updateSession (auth) yang lama. Tugasnya
-// cuma satu: pastikan setiap pengunjung baru punya session_id di cookie
-// (pengganti user login) SEBELUM request sampai ke Server Component,
-// karena hanya middleware/route handler yang boleh menulis cookie.
-export function middleware(request: NextRequest) {
-  const existing = request.cookies.get(SESSION_COOKIE)?.value;
-  if (existing) {
-    return NextResponse.next();
+  // ---------------------------------------------------------------------------
+  // 1. SESSION PELANGGAN (Dine-in / Walk-in Cart & Meja)
+  // ---------------------------------------------------------------------------
+  let response = NextResponse.next({ request: { headers: request.headers } });
+  const existingCustomerSession = request.cookies.get(CUSTOMER_SESSION_COOKIE)?.value;
+
+  if (!existingCustomerSession) {
+    const newId = crypto.randomUUID();
+    request.cookies.set(CUSTOMER_SESSION_COOKIE, newId);
+    response = NextResponse.next({ request: { headers: request.headers } });
+    response.cookies.set(CUSTOMER_SESSION_COOKIE, newId, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 60 * 60 * 24, // 1 hari, cukup untuk kunjungan pelanggan
+    });
   }
 
-  const newId = crypto.randomUUID();
+  // ---------------------------------------------------------------------------
+  // 2. PENGECEKAN HALAMAN LOGIN STAF (/staff/login)
+  // Jika sudah login dengan session valid, langsung arahkan ke Dashboard
+  // ---------------------------------------------------------------------------
+  const staffCookie = request.cookies.get(STAFF_SESSION_COOKIE)?.value;
+  const staffSession = await verifySignedToken(staffCookie);
 
-  // Tempel juga ke request yang sedang berjalan, supaya page.tsx yang
-  // dirender di request YANG SAMA ini langsung bisa baca session_id-nya
-  // (bukan baru muncul di request berikutnya).
-  request.cookies.set(SESSION_COOKIE, newId);
-  const response = NextResponse.next({ request: { headers: request.headers } });
+  if (pathname === '/staff/login' || pathname === '/staff/login/') {
+    if (staffSession) {
+      const target = staffSession.role.toLowerCase() === 'kasir' ? '/kasir' : '/admin';
+      return NextResponse.redirect(new URL(target, request.url));
+    }
+    // Jika belum login, teruskan ke halaman login
+    addSecurityHeaders(response);
+    return response;
+  }
 
-  response.cookies.set(SESSION_COOKIE, newId, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 60 * 60 * 24, // 1 hari, cukup untuk satu kunjungan dine-in
-  });
+  // ---------------------------------------------------------------------------
+  // 3. PROTEKSI RUTE ADMIN & KASIR (Route Guarding & RBAC)
+  // Mencegah akses tanpa login atau dengan cookie palsu/manipulasi
+  // ---------------------------------------------------------------------------
+  const isAdminRoute = pathname.startsWith('/admin');
+  const isKasirRoute = pathname.startsWith('/kasir');
 
+  if (isAdminRoute || isKasirRoute) {
+    // Jika tidak ada session atau session tidak valid / tanda tangan palsu / kedaluwarsa:
+    if (!staffSession) {
+      const loginUrl = new URL('/staff/login', request.url);
+      loginUrl.searchParams.set('redirect', pathname);
+      const redirectResponse = NextResponse.redirect(loginUrl);
+
+      // Bersihkan cookie palsu/kedaluwarsa jika ada
+      if (staffCookie) {
+        redirectResponse.cookies.set(STAFF_SESSION_COOKIE, '', {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          maxAge: 0,
+        });
+      }
+      return redirectResponse;
+    }
+
+    // Role-based Access Control (RBAC):
+    // Jika role staf adalah 'kasir' dan mencoba membuka halaman '/admin', arahkan ke '/kasir'
+    if (isAdminRoute && staffSession.role.toLowerCase() === 'kasir') {
+      return NextResponse.redirect(new URL('/kasir', request.url));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. HEADER KEAMANAN HTTP STANDAR
+  // ---------------------------------------------------------------------------
+  addSecurityHeaders(response);
   return response;
+}
+
+/**
+ * Memasang security headers penting untuk pertahanan website
+ */
+function addSecurityHeaders(res: NextResponse) {
+  res.headers.set('X-Frame-Options', 'DENY'); // Cegah Clickjacking
+  res.headers.set('X-Content-Type-Options', 'nosniff'); // Cegah MIME Sniffing
+  res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.headers.set('X-XSS-Protection', '1; mode=block');
 }
 
 export const config = {

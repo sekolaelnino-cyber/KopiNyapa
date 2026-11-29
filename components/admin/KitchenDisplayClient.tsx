@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { getAllOrders, createOrder, updateOrderStatus } from '@/lib/queries';
+import { getAllOrders, createOrder, updateOrderStatus, isMysqlMode } from '@/lib/queries';
 import type { Order } from '@/lib/types';
 import {
   Clock,
@@ -24,11 +24,20 @@ import {
   Volume2,
   X,
   Radio,
+  Receipt,
+  Download,
+  Printer,
+  FileText,
+  LayoutList,
+  LayoutGrid,
+  MessageSquare,
 } from 'lucide-react';
+import { generateReceiptPdf, printReceipt } from '@/lib/receipt-pdf';
 
 interface OrderTicket {
   id: string;
   orderNumber: string;
+  customerName?: string;
   orderType: 'Dine-in' | 'Takeaway';
   location: string;
   timerText: string;
@@ -230,7 +239,7 @@ function mapDbOrderToTicket(ord: any): OrderTicket {
   const statusMapped: OrderTicket['status'] =
     ord.status === 'received'
       ? 'received'
-      : ord.status === 'preparing'
+      : (ord.status === 'preparing' || ord.status === 'brewing')
       ? 'brewing'
       : ord.status === 'ready'
       ? 'ready'
@@ -252,6 +261,7 @@ function mapDbOrderToTicket(ord: any): OrderTicket {
   return {
     id: ord.id,
     orderNumber: orderNum.startsWith('#') ? orderNum : `#${orderNum}`,
+    customerName: ord.customerName || ord.customer_name || 'Tamu',
     orderType: (ord.floor || '').toLowerCase().includes('takeaway') ? 'Takeaway' : 'Dine-in',
     location: `${ord.table || ord.table_name || 'Meja 01'} · ${ord.floor || 'Area Utama'}`,
     timerText: timerText,
@@ -273,60 +283,181 @@ function mapDbOrderToTicket(ord: any): OrderTicket {
   };
 }
 
+function playOrderChime() {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+      gain.gain.setValueAtTime(0.2, now + idx * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.12);
+      osc.stop(now + idx * 0.12 + 0.55);
+    });
+  } catch {}
+}
+
 export function KitchenDisplayClient() {
   const supabase = useMemo(() => createClient(), []);
   const [tickets, setTickets] = useState<OrderTicket[]>([]);
   const [typeFilter, setTypeFilter] = useState<'all' | 'Dine-in' | 'Takeaway'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'received' | 'brewing' | 'ready' | 'served'>('all');
+  const [viewMode, setViewMode] = useState<'row' | 'kanban'>('row');
+  const [receiptModalTicket, setReceiptModalTicket] = useState<OrderTicket | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
 
-  // Load from Supabase on mount and listen to Realtime updates
+  // Load orders on mount and listen to Realtime + Local events
   useEffect(() => {
     async function loadDbOrders() {
       try {
         const dbOrders = await getAllOrders(supabase);
         setTickets(dbOrders ? dbOrders.map(mapDbOrderToTicket) : []);
       } catch (err) {
-        console.warn('Gagal memuat pesanan dari Supabase:', err);
+        console.warn('Gagal memuat pesanan:', err);
         setTickets([]);
       }
     }
     loadDbOrders();
 
-    const channel = supabase
-      .channel('kitchen-orders-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
-        async (payload) => {
-          if (payload.eventType === 'INSERT' && payload.new) {
-            const newTicket = mapDbOrderToTicket(payload.new);
-            setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id)]);
-            triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
-          } else if (payload.eventType === 'UPDATE' && payload.new) {
-            const updated = mapDbOrderToTicket(payload.new);
-            setTickets((prev) =>
-              prev.map((t) => (t.id === updated.id || t.orderNumber === updated.orderNumber ? updated : t))
-            );
-          } else {
-            await loadDbOrders();
+    // 1. Supabase Postgres Realtime (hanya jika mode Supabase aktif)
+    let channel: any;
+    if (!isMysqlMode()) {
+      try {
+        channel = supabase
+          .channel('kitchen-orders-realtime')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'orders' },
+            async (payload) => {
+              if (payload.eventType === 'INSERT' && payload.new) {
+                const newTicket = mapDbOrderToTicket(payload.new);
+                setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id)]);
+                triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+                playOrderChime();
+              } else if (payload.eventType === 'UPDATE' && payload.new) {
+                const updated = mapDbOrderToTicket(payload.new);
+                setTickets((prev) =>
+                  prev.map((t) => (t.id === updated.id || t.orderNumber === updated.orderNumber ? updated : t))
+                );
+              } else {
+                await loadDbOrders();
+              }
+            }
+          )
+          .subscribe();
+      } catch {}
+    }
+
+    // 2. Local CustomEvent for same-tab & client order creation
+    const handleLocalNewOrder = (e: any) => {
+      const order = e.detail;
+      if (!order) return;
+      const newTicket = mapDbOrderToTicket(order);
+      setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+      triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+      playOrderChime();
+    };
+    window.addEventListener('senyap_kopi_new_order', handleLocalNewOrder);
+
+    // 3. Status changes event
+    const handleStatusSync = (e: any) => {
+      const detail = e.detail;
+      if (!detail?.id) return;
+      setTickets((prev) =>
+        prev.map((t) => {
+          if (t.id === detail.id || t.orderNumber === detail.orderNumber) {
+            const nextStatus =
+              detail.status === 'received'
+                ? 'received'
+                : (detail.status === 'preparing' || detail.status === 'brewing')
+                ? 'brewing'
+                : detail.status === 'ready'
+                ? 'ready'
+                : 'served';
+            return {
+              ...t,
+              status: nextStatus,
+              baristaName: detail.baristaName || t.baristaName,
+            };
           }
+          return t;
+        })
+      );
+    };
+    window.addEventListener('senyap_kopi_order_status_changed', handleStatusSync);
+
+    // 4. Cross-tab storage & BroadcastChannel
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'senyap_kopi_new_order_event' && e.newValue) {
+        try {
+          const { order } = JSON.parse(e.newValue);
+          if (order) {
+            const newTicket = mapDbOrderToTicket(order);
+            setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+            triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk dari meja!`);
+            playOrderChime();
+          }
+        } catch {}
+      } else if (e.key === 'senyap_kopi_order_status_sync' && e.newValue) {
+        try {
+          const data = JSON.parse(e.newValue);
+          handleStatusSync({ detail: data });
+        } catch {}
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+
+    let bc: BroadcastChannel | null = null;
+    if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+      bc = new BroadcastChannel('senyap_kopi_orders_channel');
+      bc.onmessage = (msgEvent) => {
+        const data = msgEvent.data;
+        if (data?.type === 'NEW_ORDER' && data.order) {
+          const newTicket = mapDbOrderToTicket(data.order);
+          setTickets((prev) => [newTicket, ...prev.filter((t) => t.id !== newTicket.id && t.orderNumber !== newTicket.orderNumber)]);
+          triggerToast(`Pesanan baru ${newTicket.orderNumber} masuk ke antrean!`);
+          playOrderChime();
+        } else if (data?.id) {
+          handleStatusSync({ detail: data });
         }
-      )
-      .subscribe();
+      };
+    }
 
     const handleReset = () => {
       loadDbOrders();
     };
     window.addEventListener('senyap_kopi_sales_reset', handleReset);
 
+    // Auto-polling ringan setiap 5 detik hanya saat tab aktif
+    const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      loadDbOrders();
+    }, 5000);
+
     return () => {
-      supabase.removeChannel(channel);
+      clearInterval(pollInterval);
+      if (channel) {
+        try { supabase.removeChannel(channel); } catch {}
+      }
+      window.removeEventListener('senyap_kopi_new_order', handleLocalNewOrder);
+      window.removeEventListener('senyap_kopi_order_status_changed', handleStatusSync);
+      window.removeEventListener('storage', handleStorage);
       window.removeEventListener('senyap_kopi_sales_reset', handleReset);
+      if (bc) bc.close();
     };
   }, [supabase]);
 
   // Manual Order Form State
+  const [manualCustomerName, setManualCustomerName] = useState('Pelanggan Walk-in');
   const [manualTable, setManualTable] = useState('Meja 05 · Zen Garden');
   const [manualType, setManualType] = useState<'Dine-in' | 'Takeaway'>('Dine-in');
   const [manualItem, setManualItem] = useState('1x Aren Latte (Ice)');
@@ -334,6 +465,57 @@ export function KitchenDisplayClient() {
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleDownloadPdf = (t: OrderTicket) => {
+    generateReceiptPdf({
+      orderNumber: t.orderNumber,
+      customerName: t.customerName,
+      tableOrLocation: t.location,
+      orderType: t.orderType,
+      dateStr: new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      items: t.items.map((it) => ({
+        name: it.name,
+        specs: it.specs,
+        price: it.price,
+      })),
+      total: t.totalPrice,
+      paymentMethod: t.paymentLabel,
+      paymentStatus: t.paymentLabel.toLowerCase().includes('lunas') ? 'Lunas' : 'Menunggu Kasir',
+      notes: t.notes,
+    });
+    triggerToast(`Struk PDF ${t.orderNumber} berhasil diunduh!`);
+  };
+
+  const handlePrintReceipt = (t: OrderTicket) => {
+    printReceipt({
+      orderNumber: t.orderNumber,
+      customerName: t.customerName,
+      tableOrLocation: t.location,
+      orderType: t.orderType,
+      dateStr: new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      items: t.items.map((it) => ({
+        name: it.name,
+        specs: it.specs,
+        price: it.price,
+      })),
+      total: t.totalPrice,
+      paymentMethod: t.paymentLabel,
+      paymentStatus: t.paymentLabel.toLowerCase().includes('lunas') ? 'Lunas' : 'Menunggu Kasir',
+      notes: t.notes,
+    });
   };
 
   // Move ticket status forward
@@ -370,7 +552,7 @@ export function KitchenDisplayClient() {
     // Update local UI immediately
     setTickets((prev) =>
       prev.map((t) => {
-        if (t.id === ticketId) {
+        if (t.id === ticketId || (targetTicket.orderNumber && t.orderNumber === targetTicket.orderNumber)) {
           return {
             ...t,
             status: nextTicketStatus,
@@ -406,6 +588,7 @@ export function KitchenDisplayClient() {
     const newTicket: OrderTicket = {
       id: newId,
       orderNumber: newNum,
+      customerName: manualCustomerName.trim() || 'Pelanggan Walk-in',
       orderType: manualType,
       location: manualTable,
       timerText: '00:05 mnt',
@@ -423,6 +606,7 @@ export function KitchenDisplayClient() {
       await createOrder(supabase, 'pos-manual', 'manual', {
         id: `00000000-0000-0000-0000-${Date.now().toString().slice(-12).padStart(12, '0')}`,
         orderNumber: newNum,
+        customerName: manualCustomerName.trim() || 'Pelanggan Walk-in',
         table: manualTable.split('·')[0].trim(),
         floor: manualTable.split('·')[1]?.trim() || 'Lantai 1',
         items: [
@@ -468,6 +652,11 @@ export function KitchenDisplayClient() {
   const brewingTickets = filtered.filter((t) => t.status === 'brewing');
   const readyTickets = filtered.filter((t) => t.status === 'ready');
   const servedTickets = filtered.filter((t) => t.status === 'served');
+
+  const rowTickets = filtered.filter((t) => {
+    if (statusFilter === 'all') return true;
+    return t.status === statusFilter;
+  });
 
   const activeCount = receivedTickets.length + brewingTickets.length + readyTickets.length;
 
@@ -519,68 +708,334 @@ export function KitchenDisplayClient() {
         </div>
       </div>
 
-      {/* 2. FILTER & SORT BAR */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Pills: Semua, Dine-in, Takeaway */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setTypeFilter('all')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-              typeFilter === 'all'
-                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
-                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
-            }`}
-          >
-            Semua ({tickets.length})
-          </button>
-          <button
-            onClick={() => setTypeFilter('Dine-in')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-              typeFilter === 'Dine-in'
-                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
-                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
-            }`}
-          >
-            Dine-in ({tickets.filter((t) => t.orderType === 'Dine-in').length})
-          </button>
-          <button
-            onClick={() => setTypeFilter('Takeaway')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
-              typeFilter === 'Takeaway'
-                ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
-                : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
-            }`}
-          >
-            Takeaway ({tickets.filter((t) => t.orderType === 'Takeaway').length})
-          </button>
+      {/* 2. FILTER STATUS, TIPE & VIEW SWITCHER (PER-BARIS VS KANBAN) */}
+      <div className="space-y-3">
+        {/* Row 1: Status Filter Pills & View Switcher */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Status Filter Pills: Diterima, Diseduh, Siap, Disajikan */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+            <button
+              onClick={() => setStatusFilter('all')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'all'
+                  ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                  : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+              }`}
+            >
+              Semua Status ({filtered.length})
+            </button>
+            <button
+              onClick={() => setStatusFilter('received')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'received'
+                  ? 'bg-amber-600 text-white shadow-sm'
+                  : 'bg-[#EDE4D5] text-amber-900 hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              <span>Diterima ({receivedTickets.length})</span>
+            </button>
+            <button
+              onClick={() => setStatusFilter('brewing')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'brewing'
+                  ? 'bg-blue-700 text-white shadow-sm'
+                  : 'bg-[#EDE4D5] text-blue-900 hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+              <span>Diseduh ({brewingTickets.length})</span>
+            </button>
+            <button
+              onClick={() => setStatusFilter('ready')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'ready'
+                  ? 'bg-emerald-700 text-white shadow-sm'
+                  : 'bg-[#EDE4D5] text-emerald-900 hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+              <span>Siap ({readyTickets.length})</span>
+            </button>
+            <button
+              onClick={() => setStatusFilter('served')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                statusFilter === 'served'
+                  ? 'bg-[#302116] text-[#F7F1E8] shadow-sm'
+                  : 'bg-[#EDE4D5] text-[#5A4535] hover:bg-[#E3D8C7] border border-[#DFCBB5]'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Disajikan ({servedTickets.length})</span>
+            </button>
+          </div>
+
+          {/* View Mode Toggle: Per-Baris vs Kanban */}
+          <div className="flex items-center gap-1 bg-[#EDE4D5] p-1 rounded-2xl border border-[#DFCBB5] self-start lg:self-auto shrink-0 shadow-2xs">
+            <button
+              onClick={() => setViewMode('row')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                viewMode === 'row'
+                  ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                  : 'text-[#5A4535] hover:text-[#302116]'
+              }`}
+              title="Tampilkan data per baris rapi"
+            >
+              <LayoutList className="w-3.5 h-3.5 text-[#C79A4B]" />
+              <span>Tampilan Per-Baris (Rapi)</span>
+            </button>
+            <button
+              onClick={() => setViewMode('kanban')}
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                viewMode === 'kanban'
+                  ? 'bg-[#3D2B1F] text-[#F7F1E8] shadow-sm'
+                  : 'text-[#5A4535] hover:text-[#302116]'
+              }`}
+              title="Tampilkan papan kartu 4 kolom"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Papan Kartu</span>
+            </button>
+          </div>
         </div>
 
-        {/* Dropdowns */}
-        <div className="flex items-center gap-2 text-xs">
-          <select className="px-3 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-[#302116] font-medium focus:outline-none">
-            <option>Semua Area Meja</option>
-            <option>Taman Bambu</option>
-            <option>Zen Paviliun Lt. 2</option>
-            <option>Kolam Ikan Koi</option>
-          </select>
-
-          <select className="px-3 py-1.5 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] text-[#302116] font-medium focus:outline-none">
-            <option>Waktu Terlama Dahulu</option>
-            <option>Waktu Terbaru Dahulu</option>
-          </select>
+        {/* Row 2: Tipe Pesanan & Refresh */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold text-[#7A6A5B]">Tipe Pesanan:</span>
+            {(['all', 'Dine-in', 'Takeaway'] as const).map((tp) => (
+              <button
+                key={tp}
+                onClick={() => setTypeFilter(tp)}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
+                  typeFilter === tp
+                    ? 'bg-[#3D2B1F] text-[#F7F1E8]'
+                    : 'bg-[#EDE4D5]/70 text-[#5A4535] hover:bg-[#EDE4D5]'
+                }`}
+              >
+                {tp === 'all' ? `Semua (${tickets.length})` : `${tp} (${tickets.filter((t) => t.orderType === tp).length})`}
+              </button>
+            ))}
+          </div>
 
           <button
             onClick={() => triggerToast('Antrean pesanan telah disinkronkan!')}
-            className="p-2 rounded-2xl bg-[#EDE4D5] border border-[#DFCBB5] hover:bg-[#E3D8C7] text-[#302116] transition-colors"
-            title="Muat Ulang"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-xs font-semibold text-[#302116] transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#7A6A5B]" />
+            <span>Sinkronkan Data</span>
           </button>
         </div>
       </div>
 
-      {/* 3. KANBAN 4-COLUMN BOARD */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+      {/* 3. KONTEN PESANAN: PER-BARIS (DEFAULT) ATAU KANBAN BOARD */}
+      {viewMode === 'row' ? (
+        /* ====================================================
+           TAMPILAN PER-BARIS (DATA RAPI, TERSTRUKTUR & JELAS)
+           ==================================================== */
+        <div className="bg-[#FFFDF9] rounded-3xl border border-[#DECDB8] shadow-sm overflow-hidden animate-in fade-in">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#EDE4D5]/90 text-[#443023] border-b border-[#DECDB8] font-semibold uppercase text-[10px] tracking-wider">
+                  <th className="py-3.5 px-4 font-bold">No. Pesanan</th>
+                  <th className="py-3.5 px-4 font-bold">Pelanggan &amp; Meja</th>
+                  <th className="py-3.5 px-4 font-bold">Rincian Menu &amp; Catatan</th>
+                  <th className="py-3.5 px-4 font-bold">Total &amp; Bayar</th>
+                  <th className="py-3.5 px-4 font-bold">Status Seduh</th>
+                  <th className="py-3.5 px-4 font-bold text-center">Aksi &amp; Struk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DECDB8]/60">
+                {rowTickets.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-14 text-center text-[#7A6A5B]">
+                      <Coffee className="w-10 h-10 text-[#C79A4B] mx-auto mb-2 opacity-50" />
+                      <p className="font-serif font-bold text-base text-[#302116]">Tidak Ada Pesanan</p>
+                      <p className="text-xs text-[#7A6A5B] mt-0.5">Tidak ada data tiket pada filter yang Anda pilih saat ini.</p>
+                    </td>
+                  </tr>
+                ) : (
+                  rowTickets.map((t) => (
+                    <tr
+                      key={t.id}
+                      className="hover:bg-[#FAF6F0] transition-colors group"
+                    >
+                      {/* Kolom 1: No. Pesanan & Timer */}
+                      <td className="py-4 px-4 align-top whitespace-nowrap">
+                        <div className="space-y-1">
+                          <span className="font-serif font-bold text-base text-[#302116] block tracking-wide">
+                            {t.orderNumber}
+                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-md bg-[#EDE4D5] text-[#5A4535] text-[10px] font-bold">
+                              {t.orderType}
+                            </span>
+                            <span className="flex items-center gap-1 text-[10px] font-semibold text-[#8C6222] bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                              <Clock className="w-2.5 h-2.5" />
+                              {t.timerText}
+                            </span>
+                          </div>
+                          {t.isOverdue && (
+                            <span className="inline-block text-[9px] font-bold text-rose-800 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded">
+                              {t.overdueText || 'PRIORITAS'}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Kolom 2: Pelanggan & Meja */}
+                      <td className="py-4 px-4 align-top min-w-[160px]">
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-xs sm:text-sm text-[#302116]">
+                            {t.location}
+                          </p>
+                          <p className="text-[11px] text-[#7A6A5B] flex items-center gap-1">
+                            <User className="w-3 h-3 text-[#C79A4B] shrink-0" />
+                            <span>a.n. <strong className="text-[#302116]">{t.customerName || 'Tamu Kedai'}</strong></span>
+                          </p>
+                          {t.baristaName && (
+                            <p className="text-[10px] text-[#8C6222] italic pt-0.5">
+                              {t.baristaName}
+                            </p>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Kolom 3: Rincian Menu & Catatan */}
+                      <td className="py-4 px-4 align-top max-w-sm">
+                        <div className="space-y-1">
+                          {t.items.map((it, idx) => (
+                            <div key={idx} className="flex justify-between items-baseline gap-2 text-xs">
+                              <div className="leading-snug">
+                                <span className="font-semibold text-[#302116]">{it.name}</span>
+                                {it.specs && (
+                                  <p className="text-[10px] text-[#7A6A5B] italic leading-tight">{it.specs}</p>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-mono text-[#8C7662] shrink-0 font-medium">
+                                Rp {it.price.toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                          ))}
+                          {t.notes && (
+                            <div className="mt-1.5 p-2 rounded-xl bg-[#EDE4D5]/70 border border-[#DFCBB5] text-[10px] text-[#634832] leading-tight">
+                              <strong>Catatan Tamu:</strong> {t.notes}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Kolom 4: Total & Status Bayar */}
+                      <td className="py-4 px-4 align-top whitespace-nowrap">
+                        <div className="space-y-1">
+                          <span className="font-serif font-bold text-sm sm:text-base text-[#302116] block">
+                            Rp {t.totalPrice.toLocaleString('id-ID')}
+                          </span>
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            t.paymentLabel.toLowerCase().includes('lunas')
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-amber-50 text-amber-900 border-amber-300'
+                          }`}>
+                            {t.paymentLabel}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Kolom 5: Status Seduh */}
+                      <td className="py-4 px-4 align-top whitespace-nowrap">
+                        {t.status === 'received' && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs">
+                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                            Diterima
+                          </span>
+                        )}
+                        {t.status === 'brewing' && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100 text-blue-900 border border-blue-300 font-bold text-xs">
+                            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+                            Diseduh
+                          </span>
+                        )}
+                        {t.status === 'ready' && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs">
+                            <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+                            Siap
+                          </span>
+                        )}
+                        {t.status === 'served' && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-stone-200 text-stone-800 border border-stone-300 font-semibold text-xs">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                            Disajikan
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Kolom 6: Aksi & Struk PDF */}
+                      <td className="py-4 px-4 align-top whitespace-nowrap text-center">
+                        <div className="flex flex-col gap-1.5 items-center w-36 mx-auto">
+                          {t.status === 'received' && (
+                            <button
+                              onClick={() => handleAdvanceStatus(t.id)}
+                              className="w-full px-3 py-1.5 rounded-xl bg-[#3D2B1F] hover:bg-[#4E3728] text-[#F7F1E8] font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all"
+                            >
+                              <span>▶ Mulai Seduh</span>
+                            </button>
+                          )}
+                          {t.status === 'brewing' && (
+                            <button
+                              onClick={() => handleAdvanceStatus(t.id)}
+                              className="w-full px-3 py-1.5 rounded-xl bg-blue-800 hover:bg-blue-900 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all"
+                            >
+                              <span>✓ Siap Disajikan</span>
+                            </button>
+                          )}
+                          {t.status === 'ready' && (
+                            <button
+                              onClick={() => handleAdvanceStatus(t.id)}
+                              className="w-full px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition-all"
+                            >
+                              <span>✔ Selesaikan</span>
+                            </button>
+                          )}
+                          {t.status === 'served' && (
+                            <span className="text-[11px] font-semibold text-stone-500 py-1">
+                              Selesai Tersaji
+                            </span>
+                          )}
+
+                          {/* Tombol Struk Digital & Chat Barista */}
+                          <div className="flex items-center gap-1.5 w-full">
+                            <button
+                              type="button"
+                              onClick={() => setReceiptModalTicket(t)}
+                              className="flex-1 px-2.5 py-1.5 rounded-xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#3D2B1F] border border-[#DFCBB5] font-semibold text-[11px] flex items-center justify-center gap-1 transition-colors shadow-2xs"
+                              title="Lihat Struk & Download PDF"
+                            >
+                              <Receipt className="w-3.5 h-3.5 text-[#C79A4B]" />
+                              <span>Struk PDF</span>
+                            </button>
+                            <Link
+                              href="/admin/chat"
+                              className="p-1.5 rounded-xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-[#3D2B1F] border border-[#DFCBB5] transition-colors shadow-2xs flex items-center justify-center"
+                              title="Buka Chat Meja / Tamu"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-[#8C6222]" />
+                            </Link>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        /* ====================================================
+           TAMPILAN PAPAN KARTU (KANBAN 4 KOLOM)
+           ==================================================== */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         {/* ====================================================
             KOLOM 1: DITERIMA
            ==================================================== */}
@@ -626,10 +1081,16 @@ export function KitchenDisplayClient() {
                   </span>
                 </div>
 
-                {/* Location */}
-                <p className="text-xs font-semibold text-[#302116]">
-                  {ticket.location}
-                </p>
+                {/* Customer Name & Location */}
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#8C6222]">
+                    <User className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+                    <span>a.n. {ticket.customerName || 'Tamu'}</span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#302116]">
+                    {ticket.location}
+                  </p>
+                </div>
 
                 {/* Allocation Badge */}
                 {ticket.allocationBadge && (
@@ -672,18 +1133,28 @@ export function KitchenDisplayClient() {
                     </span>
                   </div>
 
-                  <button
-                    id={`accept-order-btn-${ticket.id}`}
-                    onClick={() => handleAdvanceStatus(ticket.id)}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-[#2C1E14] to-[#4A3424] hover:from-[#3D2B1F] hover:to-[#5A402D] text-xs font-bold text-[#F7F1E8] shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 border border-[#C79A4B]/40 cursor-pointer"
-                  >
-                    <span className="flex h-2 w-2 relative">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C79A4B] opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-[#C79A4B]"></span>
-                    </span>
-                    <CheckCircle2 className="w-4 h-4 text-[#C79A4B]" />
-                    <span>Accept &amp; Mulai Seduh</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      id={`accept-order-btn-${ticket.id}`}
+                      onClick={() => handleAdvanceStatus(ticket.id)}
+                      className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-[#2C1E14] to-[#4A3424] hover:from-[#3D2B1F] hover:to-[#5A402D] text-xs font-bold text-[#F7F1E8] shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95 border border-[#C79A4B]/40 cursor-pointer"
+                    >
+                      <span className="flex h-2 w-2 relative">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#C79A4B] opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-[#C79A4B]"></span>
+                      </span>
+                      <CheckCircle2 className="w-4 h-4 text-[#C79A4B]" />
+                      <span>Accept &amp; Mulai Seduh</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalTicket(ticket)}
+                      className="p-3 rounded-2xl bg-[#FAF6F0] hover:bg-[#EDE4D5] text-[#3D2B1F] border border-[#DECDB8] transition-colors shadow-2xs"
+                      title="Lihat Struk & Download PDF"
+                    >
+                      <Receipt className="w-4 h-4 text-[#C79A4B]" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))
@@ -750,10 +1221,16 @@ export function KitchenDisplayClient() {
                   )}
                 </div>
 
-                {/* Location */}
-                <p className="text-xs font-semibold text-[#302116]">
-                  {ticket.location}
-                </p>
+                {/* Customer Name & Location */}
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#8C6222]">
+                    <User className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+                    <span>a.n. {ticket.customerName || 'Tamu'}</span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#302116]">
+                    {ticket.location}
+                  </p>
+                </div>
 
                 {/* Barista Assigned */}
                 {ticket.baristaName && (
@@ -796,13 +1273,23 @@ export function KitchenDisplayClient() {
                     </span>
                   </div>
 
-                  <button
-                    onClick={() => handleAdvanceStatus(ticket.id)}
-                    className="w-full py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                  >
-                    <span>Tandai Siap Saji</span>
-                    <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleAdvanceStatus(ticket.id)}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    >
+                      <span>Tandai Siap Saji</span>
+                      <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalTicket(ticket)}
+                      className="p-2.5 rounded-2xl bg-[#FAF6F0] hover:bg-[#EDE4D5] text-[#3D2B1F] border border-[#DECDB8] transition-colors shadow-2xs"
+                      title="Lihat Struk & Download PDF"
+                    >
+                      <Receipt className="w-4 h-4 text-[#C79A4B]" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))
@@ -851,10 +1338,16 @@ export function KitchenDisplayClient() {
                   </span>
                 </div>
 
-                {/* Location */}
-                <p className="text-xs font-semibold text-[#302116]">
-                  {ticket.location}
-                </p>
+                {/* Customer Name & Location */}
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#8C6222]">
+                    <User className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+                    <span>a.n. {ticket.customerName || 'Tamu'}</span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#302116]">
+                    {ticket.location}
+                  </p>
+                </div>
 
                 {/* Ready Location Info */}
                 {ticket.readyLocation && (
@@ -894,22 +1387,32 @@ export function KitchenDisplayClient() {
                     </span>
                   </div>
 
-                  <button
-                    onClick={() => handleAdvanceStatus(ticket.id)}
-                    className="w-full py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
-                  >
-                    {ticket.orderType === 'Takeaway' ? (
-                      <>
-                        <span>Serahkan ke Tamu</span>
-                        <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
-                      </>
-                    ) : (
-                      <>
-                        <span>Antar ke Meja (Selesaikan)</span>
-                        <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleAdvanceStatus(ticket.id)}
+                      className="flex-1 py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                    >
+                      {ticket.orderType === 'Takeaway' ? (
+                        <>
+                          <span>Serahkan ke Tamu</span>
+                          <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                        </>
+                      ) : (
+                        <>
+                          <span>Antar ke Meja (Selesaikan)</span>
+                          <Check className="w-3.5 h-3.5 text-[#C79A4B] stroke-[3]" />
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalTicket(ticket)}
+                      className="p-2.5 rounded-2xl bg-[#FAF6F0] hover:bg-[#EDE4D5] text-[#3D2B1F] border border-[#DECDB8] transition-colors shadow-2xs"
+                      title="Lihat Struk & Download PDF"
+                    >
+                      <Receipt className="w-4 h-4 text-[#C79A4B]" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))
@@ -977,9 +1480,15 @@ export function KitchenDisplayClient() {
                   </span>
                 </div>
 
-                <p className="text-[11px] font-semibold text-[#302116]">
-                  {ticket.location}
-                </p>
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1 text-[11px] font-bold text-[#8C6222]">
+                    <User className="w-3 h-3 text-[#C79A4B] shrink-0" />
+                    <span>a.n. {ticket.customerName || 'Tamu'}</span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-[#302116]">
+                    {ticket.location}
+                  </p>
+                </div>
 
                 <p className="text-[10px] text-[#7A6A5B] truncate">
                   {ticket.items.map((it) => it.name).join(', ')}
@@ -989,9 +1498,19 @@ export function KitchenDisplayClient() {
                   <span className="text-[#8C7662]">
                     Disajikan: {ticket.servedBy || 'Barista'}
                   </span>
-                  <span className="font-serif font-bold text-[#302116]">
-                    Rp {ticket.totalPrice.toLocaleString('id-ID')}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-serif font-bold text-[#302116]">
+                      Rp {ticket.totalPrice.toLocaleString('id-ID')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptModalTicket(ticket)}
+                      className="p-1 rounded-lg bg-[#FAF6F0] hover:bg-[#EDE4D5] text-[#3D2B1F] border border-[#DECDB8] transition-colors"
+                      title="Lihat Struk & Download PDF"
+                    >
+                      <Receipt className="w-3.5 h-3.5 text-[#C79A4B]" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))
@@ -1010,6 +1529,111 @@ export function KitchenDisplayClient() {
           </div>
         </div>
       </div>
+      )}
+
+      {/* ====================================================
+          MODAL: STRUK DIGITAL & DOWNLOAD PDF
+         ==================================================== */}
+      {receiptModalTicket && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4 animate-in fade-in">
+          <div className="bg-[#FAF6F0] rounded-3xl max-w-sm w-full p-6 border border-[#DECDB8] shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#DFCBB5] pb-3">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-[#C79A4B]" />
+                <h4 className="font-serif font-bold text-base text-[#302116]">
+                  Struk Digital Pesanan
+                </h4>
+              </div>
+              <button
+                onClick={() => setReceiptModalTicket(null)}
+                className="p-1 rounded-full hover:bg-[#EDE4D5] text-[#7A6A5B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Receipt Preview */}
+            <div className="p-4 rounded-2xl bg-[#FFFDF9] border border-[#DECDB8] font-mono text-[11px] text-[#302116] space-y-2 shadow-inner">
+              <div className="text-center font-bold pb-2 border-b border-dashed border-[#DECDB8]">
+                <p className="font-serif text-sm">KOPI NYAPA</p>
+                <p className="text-[10px] text-[#7A6A5B] font-sans">Artisan Coffee &amp; Calm Eatery</p>
+                <p className="text-[9px] text-[#8C7662] font-sans">Jl. Senyap Ketenangan No. 04</p>
+              </div>
+
+              <div className="space-y-0.5 text-[10px]">
+                <div className="flex justify-between">
+                  <span>No. Order:</span>
+                  <span className="font-bold">{receiptModalTicket.orderNumber}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tamu:</span>
+                  <span>{receiptModalTicket.customerName || 'Tamu Kedai'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Meja/Area:</span>
+                  <span>{receiptModalTicket.location}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tipe:</span>
+                  <span>{receiptModalTicket.orderType}</span>
+                </div>
+              </div>
+
+              <div className="py-1 border-t border-dashed border-[#DECDB8] space-y-1">
+                {receiptModalTicket.items.map((it, idx) => (
+                  <div key={idx} className="flex justify-between items-baseline text-[10px]">
+                    <span className="font-sans font-semibold">{it.name}</span>
+                    <span>Rp {it.price.toLocaleString('id-ID')}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-2 border-t border-dashed border-[#DECDB8] space-y-1 text-[11px]">
+                <div className="flex justify-between font-bold text-[#302116]">
+                  <span>TOTAL:</span>
+                  <span>Rp {receiptModalTicket.totalPrice.toLocaleString('id-ID')}</span>
+                </div>
+                <div className="flex justify-between text-[10px] text-[#7A6A5B]">
+                  <span>Pembayaran:</span>
+                  <span>{receiptModalTicket.paymentLabel}</span>
+                </div>
+              </div>
+
+              {receiptModalTicket.notes && (
+                <div className="pt-1 text-[9px] text-[#7A6A5B] italic border-t border-dashed border-[#DECDB8]">
+                  Catatan: {receiptModalTicket.notes}
+                </div>
+              )}
+
+              <div className="pt-2 text-center text-[9px] text-[#8C7662] font-sans border-t border-dashed border-[#DECDB8]">
+                Terima kasih atas kunjungan Anda.<br />
+                Nikmati setiap seduhan penuh ketenangan.
+              </div>
+            </div>
+
+            {/* Action Buttons: Download PDF & Cetak */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleDownloadPdf(receiptModalTicket)}
+                className="w-full py-2.5 rounded-2xl bg-[#3D2B1F] hover:bg-[#4E3728] text-xs font-semibold text-[#F7F1E8] shadow-md flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <Download className="w-4 h-4 text-[#C79A4B]" />
+                <span>Download Struk PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handlePrintReceipt(receiptModalTicket)}
+                className="w-full py-2.5 rounded-2xl bg-[#EDE4D5] hover:bg-[#DFCBB5] text-xs font-semibold text-[#302116] border border-[#DFCBB5] flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <Printer className="w-4 h-4 text-[#8C6222]" />
+                <span>Cetak Struk (Print)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 4. FOOTER CONTROLLER WEBSOCKET LIVE BAR */}
       <div className="px-4 py-2.5 rounded-2xl bg-[#23170F] text-[#F7F1E8] flex items-center justify-between text-xs shadow-md">
@@ -1077,6 +1701,20 @@ export function KitchenDisplayClient() {
                     Takeaway
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#7A6A5B] mb-1">
+                  Nama Pemesan / Pelanggan:
+                </label>
+                <input
+                  type="text"
+                  value={manualCustomerName}
+                  onChange={(e) => setManualCustomerName(e.target.value)}
+                  placeholder="Contoh: Pak Budi / Kak Sarah"
+                  required
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#EDE4D5] border border-[#DFCBB5] text-xs font-semibold text-[#302116] focus:outline-none focus:ring-2 focus:ring-[#C79A4B]"
+                />
               </div>
 
               <div>

@@ -3,13 +3,13 @@
 import React from 'react';
 import { LOGO_SMALL_URL } from '@/lib/constants';
 import { TableInfo } from '@/lib/types';
-import { Coffee, ShoppingBag, Clock, Wifi, ChevronDown, User, ArrowLeft, Menu as MenuIcon } from 'lucide-react';
+import { Coffee, ShoppingBag, Clock, Wifi, User, ChevronDown, ArrowLeft, Menu as MenuIcon, MessageSquare } from 'lucide-react';
 
 interface HeaderProps {
   currentTable: TableInfo;
   cartCount: number;
   onOpenCart: () => void;
-  onOpenTableSelect: () => void;
+  onOpenTableSelect?: () => void;
   onOpenDrawer: () => void;
   onLogoClick?: () => void;
   showBack?: boolean;
@@ -19,6 +19,7 @@ interface HeaderProps {
   currentView?: string;
   onNavigateView?: (view: any) => void;
   onOpenWifi?: () => void;
+  onOpenBaristaChat?: () => void;
   hasActiveOrder?: boolean;
 }
 
@@ -36,6 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
   currentView = 'menu',
   onNavigateView,
   onOpenWifi,
+  onOpenBaristaChat,
   hasActiveOrder = false,
 }) => {
   return (
@@ -92,26 +94,23 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Desktop Table Info Pill (Expanded on XL, Compact on MD-LG) */}
-          <button
-            onClick={onOpenTableSelect}
-            className="hidden xl:flex items-center gap-2 px-3 py-1.5 bg-[#EDE4D5] hover:bg-[#E2D5C3] text-[#2C1E14] rounded-2xl text-xs font-semibold border border-[#DFCBB5] transition-all shadow-2xs group ml-1 shrink-0 whitespace-nowrap"
-            title="Klik untuk mengubah posisi meja Anda"
+          {/* Desktop Table Info Pill (Informative Badge, Locked via QR) */}
+          <div
+            className="hidden xl:flex items-center gap-2 px-3 py-1.5 bg-[#EDE4D5] text-[#2C1E14] rounded-2xl text-xs font-semibold border border-[#DFCBB5] shadow-2xs ml-1 shrink-0 whitespace-nowrap select-none"
+            title={`Meja Anda: ${currentTable.name} (${currentTable.floor})`}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-700 shrink-0"></span>
+            <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0 shadow-2xs"></span>
             <span className="font-bold text-[#3D2B1F] whitespace-nowrap">{currentTable.name}</span>
             <span className="text-[#8C7662] whitespace-nowrap">· {currentTable.floor}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-[#8C7662] shrink-0 group-hover:translate-y-0.5 transition-transform" />
-          </button>
+          </div>
 
-          <button
-            onClick={onOpenTableSelect}
-            className="hidden md:flex xl:hidden items-center gap-1.5 px-2.5 py-1.5 bg-[#EDE4D5] hover:bg-[#E2D5C3] text-[#2C1E14] rounded-xl text-xs font-bold border border-[#DFCBB5] shrink-0 whitespace-nowrap"
-            title="Klik untuk mengubah posisi meja Anda"
+          <div
+            className="hidden md:flex xl:hidden items-center gap-1.5 px-2.5 py-1.5 bg-[#EDE4D5] text-[#2C1E14] rounded-xl text-xs font-bold border border-[#DFCBB5] shrink-0 whitespace-nowrap select-none"
+            title={`Meja Anda: ${currentTable.name}`}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-700 shrink-0"></span>
+            <span className="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
             <span className="whitespace-nowrap">{currentTable.name}</span>
-          </button>
+          </div>
         </div>
 
         {/* Center Section: Desktop Navigation Links (Clean, No-Wrap) */}
@@ -129,7 +128,13 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigateView && onNavigateView('confirmed')}
+            onClick={() => {
+              if (!hasActiveOrder) {
+                alert('Tidak ada pesanan yang sedang diproses. Silakan pilih menu dan pesan terlebih dahulu.');
+                return;
+              }
+              onNavigateView && onNavigateView('confirmed');
+            }}
             className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all relative ${
               currentView === 'confirmed'
                 ? 'bg-[#2C1E14] text-[#F7F1E8] shadow-sm'
@@ -180,21 +185,22 @@ export const Header: React.FC<HeaderProps> = ({
               <span className="whitespace-nowrap">Wi-Fi</span>
             </button>
           )}
+
+          {onOpenBaristaChat && (
+            <button
+              onClick={onOpenBaristaChat}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 text-[#8C6222] hover:bg-[#E5D7C3] transition-all"
+              title="Tanya Barista Kopi Nyapa"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#C79A4B] shrink-0" />
+              <span className="whitespace-nowrap">Tanya Barista</span>
+            </button>
+          )}
         </nav>
 
-        {/* Right Section: Table Badge (Mobile) & Cart Action (Desktop) */}
+        {/* Right Section: Desktop Cart Button & Mobile Controls */}
         <div className="flex items-center gap-2.5 shrink-0">
-          {/* Mobile Table Badge */}
-          <button
-            id="header-table-badge"
-            onClick={onOpenTableSelect}
-            className="md:hidden flex items-center gap-1.5 px-2.5 py-1 bg-[#EFE5D6] hover:bg-[#E8DCCB] text-[#2C1E14] rounded-full text-[11px] font-semibold tracking-wide border border-[#DFCBB5] transition-colors shrink-0 whitespace-nowrap"
-          >
-            <span className="material-symbols-outlined text-[14px] text-[#C79A4B]">location_on</span>
-            <span className="truncate max-w-[85px]">{currentTable.name}</span>
-          </button>
-
-          {/* Desktop Cart Action Button (Compact, No-Wrap) */}
+          {/* Desktop Cart Action Button (Sesuai Desain Tangkapan Layar) */}
           <button
             onClick={onOpenCart}
             className="hidden md:flex items-center gap-2 px-4 py-2 bg-[#2C1E14] hover:bg-[#3D2B1F] text-[#F7F1E8] rounded-2xl text-xs font-bold shadow-sm transition-all active:scale-95 shrink-0 whitespace-nowrap"
@@ -205,19 +211,26 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           </button>
 
-          {/* Mobile Cart Icon Button */}
+          {/* Mobile Barista Chat Icon Button */}
+          {onOpenBaristaChat && (
+            <button
+              onClick={onOpenBaristaChat}
+              className="md:hidden w-9 h-9 rounded-2xl flex items-center justify-center text-[#2C1E14] hover:bg-[#EFE5D6] active:scale-95 transition-all relative shrink-0"
+              aria-label="Tanya Barista"
+              title="Tanya Barista"
+            >
+              <MessageSquare className="w-4.5 h-4.5 text-[#8C6222]" />
+            </button>
+          )}
+
+          {/* Mobile Table Badge */}
           <button
-            id="header-cart-btn"
-            onClick={onOpenCart}
-            className="md:hidden w-9 h-9 rounded-2xl flex items-center justify-center text-[#2C1E14] hover:bg-[#EFE5D6] active:scale-95 transition-all relative shrink-0"
-            aria-label="Keranjang Belanja"
+            id="header-table-badge"
+            onClick={onOpenTableSelect}
+            className="md:hidden flex items-center gap-1.5 px-2.5 py-1 bg-[#EFE5D6] hover:bg-[#E8DCCB] text-[#2C1E14] rounded-full text-[11px] font-semibold tracking-wide border border-[#DFCBB5] transition-colors shrink-0 whitespace-nowrap"
           >
-            <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
-            {cartCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 bg-[#2C1E14] text-[#F7F1E8] text-[9px] w-4 h-4 rounded-full flex items-center justify-center font-bold animate-scale-in shadow-sm">
-                {cartCount}
-              </span>
-            )}
+            <span className="material-symbols-outlined text-[14px] text-[#C79A4B]">location_on</span>
+            <span className="truncate max-w-[85px]">{currentTable.name}</span>
           </button>
         </div>
       </div>

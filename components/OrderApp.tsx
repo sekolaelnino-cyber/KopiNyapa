@@ -4,6 +4,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { createOrder, getMenuItems, getUnavailableItemIds, mapOrder } from '@/lib/queries';
 import { MenuItem, CartItem, Order, TableInfo } from '@/lib/types';
+import { Coffee, MessageSquare } from 'lucide-react';
 import { Header } from './Header';
 import { WelcomeScreen } from './WelcomeScreen';
 import { MenuScreen } from './MenuScreen';
@@ -12,12 +13,12 @@ import { CartReviewScreen } from './CartReviewScreen';
 import { PaymentScreen } from './PaymentScreen';
 import { OrderConfirmedScreen } from './OrderConfirmedScreen';
 import { BaristaChatModal } from './BaristaChatModal';
-import { TableSelectModal } from './TableSelectModal';
+import { DraggableBaristaChatButton } from './DraggableBaristaChatButton';
 import { WifiModal } from './WifiModal';
 import { DrawerMenu } from './DrawerMenu';
-import { ProfileScreen } from './ProfileScreen';
+import { ScanRequiredScreen } from './ScanRequiredScreen';
 
-type AppView = 'welcome' | 'menu' | 'cart' | 'payment' | 'confirmed' | 'profile';
+type AppView = 'welcome' | 'menu' | 'cart' | 'payment' | 'confirmed';
 
 interface OrderAppProps {
   sessionId: string;
@@ -25,6 +26,21 @@ interface OrderAppProps {
   tables: TableInfo[];
   initialOrders: Order[];
   initialTableId: string;
+  hasValidTable?: boolean;
+}
+
+// Robust UUID generator safe for HTTP, mobile browsers and non-secure contexts
+function generateSafeUUID(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    try {
+      return crypto.randomUUID();
+    } catch {}
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
 }
 
 export function OrderApp({
@@ -33,11 +49,13 @@ export function OrderApp({
   tables,
   initialOrders,
   initialTableId,
+  hasValidTable = false,
 }: OrderAppProps) {
   const supabase = useMemo(() => createClient(), []);
 
   // Navigation & Screen state
   const [currentView, setCurrentView] = useState<AppView>('menu');
+  const [isTableUnlocked, setIsTableUnlocked] = useState<boolean>(hasValidTable);
   const [menuItemsState, setMenuItemsState] = useState<MenuItem[]>(menuItems);
   const [currentTable, setCurrentTable] = useState<TableInfo>(
     tables.find((t) => t.id === initialTableId) || tables[0] || {
@@ -53,6 +71,73 @@ export function OrderApp({
 
   // Cart State (clean initial empty cart for fresh visitors)
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [customerName, setCustomerName] = useState<string>('');
+  const [isQrScanned, setIsQrScanned] = useState<boolean>(hasValidTable);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('senyap_kopi_customer_name');
+        if (saved) setCustomerName(saved);
+
+        // Check if user opened via QR barcode parameter (?meja=... or ?table=...)
+        const urlParams = new URLSearchParams(window.location.search);
+        const mejaParam = urlParams.get('meja') || urlParams.get('table');
+        if (mejaParam) {
+          const q = mejaParam.trim().toLowerCase();
+          const qNum = q.replace(/\D/g, '');
+          let matched = tables.find((t) => {
+            const tid = t.id.toLowerCase();
+            const tname = t.name.toLowerCase();
+            const num = tname.replace(/\D/g, '');
+            return (
+              tid === q ||
+              tid === `table-${q}` ||
+              tid === `mb-${q}` ||
+              tid === `ma-${q}` ||
+              tid === `sb-${q}` ||
+              tname === q ||
+              tname === `meja ${q}` ||
+              tname === `meja bawah ${q}` ||
+              tname === `mezanin atas ${q}` ||
+              (qNum !== '' && num === qNum)
+            );
+          });
+          if (!matched) {
+            const isUpper = q.includes('ma') || q.includes('atas') || Number(qNum) >= 20;
+            const isBar = q.includes('sb') || q.includes('bar');
+            const dispNum = qNum ? qNum.padStart(2, '0') : q.toUpperCase();
+            matched = {
+              id: q.startsWith('mb-') || q.startsWith('ma-') || q.startsWith('sb-') ? q : `mb-${dispNum}`,
+              name: isBar ? `Slow Bar ${dispNum}` : isUpper ? `Mezanin Atas ${dispNum}` : `Meja Bawah ${dispNum}`,
+              floor: isBar ? 'Slow Bar' : isUpper ? 'Lantai 2' : 'Lantai 1',
+              area: isBar ? 'Slow Bar Seduh Langsung' : isUpper ? 'Lantai 2 · Mezanin' : 'Lantai 1 · Area Meja',
+              capacity: 4,
+              status: 'occupied',
+            };
+          }
+          setCurrentTable(matched);
+          setIsQrScanned(true);
+          setIsTableUnlocked(true);
+        } else if (hasValidTable) {
+          setIsQrScanned(true);
+          setIsTableUnlocked(true);
+        } else {
+          setIsQrScanned(false);
+          setIsTableUnlocked(false);
+        }
+      } catch {}
+    }
+  }, [tables, initialTableId, hasValidTable]);
+
+  const handleCustomerNameChange = (name: string) => {
+    setCustomerName(name);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('senyap_kopi_customer_name', name);
+      } catch {}
+    }
+  };
 
   const [lastAddedName, setLastAddedName] = useState<string>('');
 
@@ -63,15 +148,19 @@ export function OrderApp({
     discountFixed: number;
   } | null>(null);
 
-  // Orders State (clean initial state: only real orders from DB session, or null if first time)
+  // Delivery / Service Option: Standar Restoran / Kafe (Selalu diantarkan langsung ke meja, Gratis)
+  const [deliveryOption, setDeliveryOption] = useState<'pickup' | 'delivery'>('delivery');
+
+  // Orders State (clean initial state: only real active orders from DB session)
   const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [activeOrder, setActiveOrder] = useState<Order | null>(initialOrders[0] ?? null);
+  const [activeOrder, setActiveOrder] = useState<Order | null>(
+    initialOrders.find((o) => o.status !== 'completed' && o.status !== 'cancelled') ?? null
+  );
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
   // Modals State
   const [selectedProduct, setSelectedProduct] = useState<MenuItem | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
-  const [isTableModalOpen, setIsTableModalOpen] = useState(false);
   const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isBaristaChatOpen, setIsBaristaChatOpen] = useState(false);
@@ -231,8 +320,9 @@ export function OrderApp({
       } catch {}
     }
 
-    // Periodic active order polling fallback (checks Supabase every 2.5s if order is active)
+    // Polling status pesanan aktif (setiap 5 detik, hanya saat tab sedang aktif)
     const pollInterval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       setActiveOrder((current) => {
         if (
           current &&
@@ -242,27 +332,50 @@ export function OrderApp({
           const cleanNum = (current.orderNumber || '').replace(/^#+/, '');
           (async () => {
             try {
-              const { data } = await supabase
-                .from('orders')
-                .select('id, order_number, status, payment_status, barista_name')
-                .or(`id.eq.${current.id},order_number.eq.${cleanNum},order_number.eq.#${cleanNum}`)
-                .limit(1)
-                .maybeSingle();
+              if (process.env.NEXT_PUBLIC_DATABASE_PROVIDER === 'mysql') {
+                const res = await fetch(`/api/orders?sessionId=${encodeURIComponent(sessionId)}`).then((r) => r.json());
+                if (res.success && Array.isArray(res.data)) {
+                  const matched = res.data.find(
+                    (o: any) => o.id === current.id || o.orderNumber === current.orderNumber || o.orderNumber === `#${cleanNum}` || o.orderNumber === cleanNum
+                  );
+                  if (
+                    matched &&
+                    (matched.status !== current.status ||
+                      matched.paymentStatus !== current.paymentStatus ||
+                      matched.baristaName !== current.baristaName)
+                  ) {
+                    applyOrderUpdate({
+                      id: matched.id,
+                      orderNumber: matched.orderNumber,
+                      status: matched.status,
+                      paymentStatus: matched.paymentStatus,
+                      baristaName: matched.baristaName,
+                    });
+                  }
+                }
+              } else {
+                const { data } = await supabase
+                  .from('orders')
+                  .select('id, order_number, status, payment_status, barista_name')
+                  .or(`id.eq.${current.id},order_number.eq.${cleanNum},order_number.eq.#${cleanNum}`)
+                  .limit(1)
+                  .maybeSingle();
 
-              const fetched = data as any;
-              if (
-                fetched &&
-                (fetched.status !== current.status ||
-                  fetched.payment_status !== current.paymentStatus ||
-                  fetched.barista_name !== current.baristaName)
-              ) {
-                applyOrderUpdate({
-                  id: fetched.id,
-                  orderNumber: fetched.order_number,
-                  status: fetched.status,
-                  paymentStatus: fetched.payment_status,
-                  baristaName: fetched.barista_name,
-                });
+                const fetched = data as any;
+                if (
+                  fetched &&
+                  (fetched.status !== current.status ||
+                    fetched.payment_status !== current.paymentStatus ||
+                    fetched.barista_name !== current.baristaName)
+                ) {
+                  applyOrderUpdate({
+                    id: fetched.id,
+                    orderNumber: fetched.order_number,
+                    status: fetched.status,
+                    paymentStatus: fetched.payment_status,
+                    baristaName: fetched.barista_name,
+                  });
+                }
               }
             } catch {}
           })();
@@ -396,46 +509,54 @@ export function OrderApp({
     }
     const taxable = Math.max(0, subtotal - discount);
     const tax = Math.round(taxable * 0.1);
-    return { subtotal, discount, tax, total: taxable + tax };
+    const deliveryFee = 0;
+    return { subtotal, discount, tax, deliveryFee, total: taxable + tax };
   };
 
   const handleConfirmPayment = async (method: 'online' | 'cashier') => {
-    const { subtotal, discount, tax, total } = calculateTotalAmount();
-    const orderNum = `#SK-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const newOrder: Order = {
-      id: crypto.randomUUID(),
-      orderNumber: orderNum,
-      table: currentTable.name,
-      floor: currentTable.floor,
-      items: cartItems.map((c) => ({
-        ...c,
-        name: c.menuItem.name,
-        price: c.unitPrice,
-        notes: c.specialInstructions,
-      })),
-      subtotal,
-      discount,
-      tax,
-      total,
-      totalAmount: total,
-      paymentMethod: method,
-      paymentStatus: method === 'online' ? 'paid' : 'pending',
-      status: 'received',
-      estimatedMinutes: 5,
-      createdAt: new Date().toISOString(),
-      promoCode: appliedPromo?.code,
-    };
-
     setIsSubmittingOrder(true);
     try {
+      const { subtotal, discount, tax, deliveryFee, total } = calculateTotalAmount();
+      const orderNum = `#SK-${Math.floor(1000 + Math.random() * 9000)}`;
+      const deliveryNote = `[DIANTAR KE MEJA ${currentTable.name} (${currentTable.floor})]`;
+
+      const safeOrderId = generateSafeUUID();
+
+      const newOrder: Order = {
+        id: safeOrderId,
+        orderNumber: orderNum,
+        customerName: customerName.trim() || 'Tamu',
+        table: currentTable.name,
+        floor: currentTable.floor,
+        items: cartItems.map((c) => ({
+          ...c,
+          name: c.menuItem.name,
+          price: c.unitPrice,
+          notes: c.specialInstructions,
+        })),
+        subtotal,
+        discount,
+        tax,
+        deliveryFee: 0,
+        deliveryOption: 'delivery',
+        total,
+        totalAmount: total,
+        paymentMethod: method,
+        paymentStatus: method === 'online' ? 'paid' : 'pending',
+        status: 'received',
+        estimatedMinutes: 5,
+        notes: deliveryNote,
+        createdAt: new Date().toISOString(),
+        promoCode: appliedPromo?.code,
+      };
+
       if (sessionId && currentTable.id) {
         try {
           const savedOrder = await createOrder(supabase, sessionId, currentTable.id, newOrder);
           setOrders((prev) => [savedOrder, ...prev]);
           setActiveOrder(savedOrder);
-        } catch {
-          // Fallback to local state if offline/unmigrated
+        } catch (saveErr) {
+          console.warn('Fallback local order:', saveErr);
           setOrders((prev) => [newOrder, ...prev]);
           setActiveOrder(newOrder);
         }
@@ -448,22 +569,10 @@ export function OrderApp({
       setAppliedPromo(null);
       setCurrentView('confirmed');
     } catch (err) {
-      console.error('Gagal menyimpan pesanan:', err);
-      setOrders((prev) => [newOrder, ...prev]);
-      setActiveOrder(newOrder);
-      setCurrentView('confirmed');
+      console.error('Gagal memproses pesanan:', err);
     } finally {
       setIsSubmittingOrder(false);
     }
-  };
-
-  const handleReorder = (pastOrder: Order) => {
-    setCartItems(pastOrder.items);
-    setCurrentView('cart');
-  };
-
-  const handleSelectTable = (table: TableInfo) => {
-    setCurrentTable(table);
   };
 
   const handleRefreshActiveOrder = async () => {
@@ -495,7 +604,39 @@ export function OrderApp({
 
   const totalCartCount = cartItems.reduce((acc, i) => acc + i.quantity, 0);
 
+  const handleSessionReset = async () => {
+    // 1. Reset all customer states
+    setCartItems([]);
+    setAppliedPromo(null);
+    setCustomerName('');
+    setActiveOrder(null);
+    setOrders([]);
+    setIsQrScanned(false);
+    setIsTableUnlocked(false);
 
+    // 2. Clear browser persistent keys
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem('senyap_kopi_customer_name');
+        localStorage.removeItem('senyap_kopi_cart');
+        localStorage.removeItem('senyap_kopi_last_order');
+        sessionStorage.clear();
+      } catch {}
+
+      // 3. Request server to rotate / invalidate customer session cookie
+      try {
+        await fetch('/api/session/reset', { method: 'POST' });
+      } catch {}
+
+      // 4. Force replace location to root (prevents back-button returning to order)
+      window.location.replace('/');
+    }
+  };
+
+  // Jika pengunjung membuka web tanpa scan barcode QR meja, kunci akses ke gerbang scan
+  if (!isTableUnlocked) {
+    return <ScanRequiredScreen tables={tables} />;
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#2C1E14] font-sans antialiased flex flex-col selection:bg-[#C79A4B]/30">
@@ -505,12 +646,12 @@ export function OrderApp({
           currentTable={currentTable}
           cartCount={totalCartCount}
           onOpenCart={() => setCurrentView('cart')}
-          onOpenTableSelect={() => setIsTableModalOpen(true)}
           onOpenDrawer={() => setIsDrawerOpen(true)}
           onLogoClick={() => setCurrentView('menu')}
           currentView={currentView}
           onNavigateView={(view) => setCurrentView(view)}
           onOpenWifi={() => setIsWifiModalOpen(true)}
+          onOpenBaristaChat={() => setIsBaristaChatOpen(true)}
           hasActiveOrder={!!activeOrder && activeOrder.status !== 'completed' && activeOrder.status !== 'cancelled'}
           showBack={currentView === 'payment' || currentView === 'cart' || currentView === 'confirmed'}
           onBack={() => {
@@ -525,8 +666,6 @@ export function OrderApp({
               ? 'Pilih Pembayaran'
               : currentView === 'confirmed'
               ? 'Status Seduh'
-              : currentView === 'profile'
-              ? 'Riwayat Pesanan'
               : undefined
           }
           subtitle={
@@ -541,7 +680,6 @@ export function OrderApp({
           <WelcomeScreen
             currentTable={currentTable}
             onStartOrder={() => setCurrentView('menu')}
-            onOpenTableSelect={() => setIsTableModalOpen(true)}
             onShowWifiModal={() => setIsWifiModalOpen(true)}
             onOpenDrawer={() => setIsDrawerOpen(true)}
           />
@@ -559,7 +697,6 @@ export function OrderApp({
             onRemoveItem={handleRemoveItem}
             tableName={currentTable.name}
             tableFloor={currentTable.floor}
-            onOpenTableSelect={() => setIsTableModalOpen(true)}
           />
         )}
 
@@ -576,13 +713,23 @@ export function OrderApp({
             onRemovePromo={handleRemovePromo}
             onBackToMenu={() => setCurrentView('menu')}
             tableName={currentTable.name}
+            customerName={customerName}
+            onCustomerNameChange={handleCustomerNameChange}
+            deliveryOption={deliveryOption}
+            onDeliveryOptionChange={setDeliveryOption}
           />
         )}
 
         {currentView === 'payment' && (
           <PaymentScreen
             totalAmount={calculateTotalAmount().total}
+            subtotal={calculateTotalAmount().subtotal}
+            tax={calculateTotalAmount().tax}
+            deliveryFee={calculateTotalAmount().deliveryFee}
+            deliveryOption={deliveryOption}
+            onDeliveryOptionChange={setDeliveryOption}
             currentTable={currentTable}
+            customerName={customerName}
             cartItems={cartItems}
             onConfirmOrder={handleConfirmPayment}
             onBack={() => setCurrentView('cart')}
@@ -597,17 +744,7 @@ export function OrderApp({
             onOpenBaristaChat={() => setIsBaristaChatOpen(true)}
             onAddMoreItems={() => setCurrentView('menu')}
             onRefreshOrder={handleRefreshActiveOrder}
-          />
-        )}
-
-        {currentView === 'profile' && (
-          <ProfileScreen
-            orders={orders}
-            currentTable={currentTable}
-            onSelectTableClick={() => setIsTableModalOpen(true)}
-            onOpenBaristaChat={() => setIsBaristaChatOpen(true)}
-            onOpenWifiModal={() => setIsWifiModalOpen(true)}
-            onReorder={handleReorder}
+            onSessionComplete={handleSessionReset}
           />
         )}
       </div>
@@ -622,14 +759,7 @@ export function OrderApp({
         onToggleFavorite={(id) => setFavorites((prev) => prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id])}
       />
 
-      {/* Table Selection Modal */}
-      <TableSelectModal
-        tables={tables}
-        isOpen={isTableModalOpen}
-        onClose={() => setIsTableModalOpen(false)}
-        currentTable={currentTable}
-        onSelectTable={handleSelectTable}
-      />
+      {/* Table Selection Modal (Locked to scanned QR) */}
 
       {/* Wi-Fi Modal */}
       <WifiModal isOpen={isWifiModalOpen} onClose={() => setIsWifiModalOpen(false)} />
@@ -654,16 +784,20 @@ export function OrderApp({
             setCurrentView('confirmed');
           } else if (tab === 'orders') {
             setCurrentView('cart');
-          } else if (tab === 'profile') {
-            setCurrentView('profile');
           }
         }}
-        onOpenTableSelect={() => setIsTableModalOpen(true)}
         onOpenWifiModal={() => setIsWifiModalOpen(true)}
         onOpenBaristaChat={() => setIsBaristaChatOpen(true)}
+        onSessionReset={handleSessionReset}
         cartCount={totalCartCount}
         hasActiveOrder={Boolean(activeOrder)}
         activeView={currentView}
+      />
+
+      {/* Draggable Circular Floating Barista Chat Button (Touch & Drag anywhere) */}
+      <DraggableBaristaChatButton
+        onOpen={() => setIsBaristaChatOpen(true)}
+        currentView={currentView}
       />
     </div>
   );

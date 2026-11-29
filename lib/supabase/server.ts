@@ -7,9 +7,19 @@ export async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co',
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'dummy-anon-key',
     {
+      global: {
+        fetch: (url: any, options?: any) => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          return fetch(url, {
+            ...options,
+            signal: options?.signal || controller.signal,
+          }).finally(() => clearTimeout(timer));
+        },
+      },
       cookies: {
         getAll() {
           return cookieStore.getAll();

@@ -35,6 +35,7 @@ export interface CartItem {
 export interface Order {
   id: string;
   orderNumber: string;
+  customerName?: string;
   table: string;
   floor: string;
   tableId?: string;
@@ -42,6 +43,8 @@ export interface Order {
   subtotal: number;
   discount: number;
   tax: number;
+  deliveryFee?: number;
+  deliveryOption?: 'pickup' | 'delivery';
   total: number;
   totalAmount?: number;
   paymentMethod: 'online' | 'cashier';

@@ -7,7 +7,7 @@ import { TableInfo } from '@/lib/types';
 interface WelcomeScreenProps {
   currentTable: TableInfo;
   onStartOrder: () => void;
-  onOpenTableSelect: () => void;
+  onOpenTableSelect?: () => void;
   onShowWifiModal: () => void;
   onOpenDrawer: () => void;
 }
@@ -41,13 +41,12 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           <span className="material-symbols-outlined text-[22px]">menu</span>
         </button>
 
-        <button
-          onClick={onOpenTableSelect}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f0e4d3] hover:bg-[#e8d9c4] text-[#3d2b1f] text-xs font-semibold tracking-wide transition-all border border-[#e0d3c0]"
+        <div
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f0e4d3] text-[#3d2b1f] text-xs font-semibold tracking-wide border border-[#e0d3c0] select-none shadow-2xs"
         >
-          <span className="material-symbols-outlined text-[16px] text-[#c79a4b]">table_restaurant</span>
-          <span>Ganti Meja</span>
-        </button>
+          <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+          <span>{currentTable.name}</span>
+        </div>
       </div>
 
       {/* Main content */}
